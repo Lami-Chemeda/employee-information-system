@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AccountRequestRow, AuthSession, NavKey, NotificationRow } from './types/eis';
+import type { AccountRequestRow, AuthSession, NavKey, NotificationRow, PasswordResetRequestRow } from './types/eis';
 import { api, getStoredSession, saveSession } from './lib/api';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
@@ -26,8 +26,11 @@ export default function App() {
       const notifs = await api<NotificationRow[]>('/api/notifications?unreadOnly=true');
       setUnreadCount(notifs.length);
       if (cur.role === 'ADMIN') {
-        const reqs = await api<AccountRequestRow[]>('/api/admin/account-requests?status=PENDING');
-        setPendingReqCount(reqs.length);
+        const [reqs, resets] = await Promise.all([
+          api<AccountRequestRow[]>('/api/admin/account-requests?status=PENDING'),
+          api<PasswordResetRequestRow[]>('/api/admin/password-resets?status=PENDING'),
+        ]);
+        setPendingReqCount(reqs.length + resets.length);
       } else {
         setPendingReqCount(0);
       }

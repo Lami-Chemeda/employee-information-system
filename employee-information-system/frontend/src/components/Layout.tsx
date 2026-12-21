@@ -237,15 +237,15 @@ export function Layout({
             </button>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-700">
                   {activeItem?.group ?? 'Workspace'}
                 </span>
                 <span className="text-slate-300">/</span>
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-900">
+                <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
                   {activeItem?.label ?? 'Dashboard'}
                 </h2>
               </div>
-              <p className="text-xs text-slate-500">Enterprise Workforce &amp; HR Management Portal</p>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">Enterprise Workforce &amp; HR Management Portal</p>
             </div>
           </div>
 

@@ -23,11 +23,16 @@ describe('EIS v2.0 Frontend Utilities & Components', () => {
 
   it('renders LoginPage and opens Create Account approval modal', () => {
     render(<LoginPage onSuccess={vi.fn()} />);
-    expect(screen.getByText('Employee Information System')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Employee Information System');
     expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
     expect(screen.getByText('Create Account Request')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Submit for Approval/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close modal/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    expect(screen.getByText('Forgot Password Recovery')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Request Reset Code/i })).toBeInTheDocument();
   });
 });

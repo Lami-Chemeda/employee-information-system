@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
   Building2,
-  CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   ShieldCheck,
   Sparkles,
@@ -36,6 +36,14 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
   const [regMsg, setRegMsg] = useState<string | null>(null);
   const [regErr, setRegErr] = useState<string | null>(null);
   const [regBusy, setRegBusy] = useState(false);
+
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotTab, setForgotTab] = useState<'request' | 'complete'>('request');
+  const [forgotForm, setForgotForm] = useState({ username: '', contactInfo: '', reason: '' });
+  const [resetForm, setResetForm] = useState({ username: '', resetCode: '', newPassword: '' });
+  const [forgotMsg, setForgotMsg] = useState<string | null>(null);
+  const [forgotErr, setForgotErr] = useState<string | null>(null);
+  const [forgotBusy, setForgotBusy] = useState(false);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -82,91 +90,119 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
     }
   }
 
+  async function handleForgotRequest(e: React.FormEvent) {
+    e.preventDefault();
+    setForgotErr(null);
+    setForgotMsg(null);
+    setForgotBusy(true);
+    try {
+      const res = await api<{ message: string }>('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify(forgotForm),
+      });
+      setForgotMsg(res.message);
+      setResetForm((prev) => ({ ...prev, username: forgotForm.username.trim() }));
+      setForgotTab('complete');
+    } catch (err) {
+      setForgotErr(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setForgotBusy(false);
+    }
+  }
+
+  async function handleCompleteReset(e: React.FormEvent) {
+    e.preventDefault();
+    setForgotErr(null);
+    setForgotMsg(null);
+    setForgotBusy(true);
+    try {
+      const res = await api<{ message: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(resetForm),
+      });
+      setForgotMsg(res.message);
+      setUsername(resetForm.username.trim());
+      setResetForm({ username: '', resetCode: '', newPassword: '' });
+    } catch (err) {
+      setForgotErr(err instanceof Error ? err.message : 'Password reset failed');
+    } finally {
+      setForgotBusy(false);
+    }
+  }
+
   return (
     <div className="relative flex min-h-screen overflow-hidden bg-slate-100">
-      {/* Left Hero Panel */}
-      <div className="relative hidden w-[46%] flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-900 p-12 text-white lg:flex">
-        {/* Ambient decorative glow */}
-        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-blue-500/20 blur-3xl" />
+      {/* Left Visual Hero */}
+      <div className="relative hidden w-[48%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#080f28] via-[#0f1f4d] to-[#1a1847] p-12 xl:p-14 text-white lg:flex">
+        <div className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-cyan-500/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-indigo-500/25 blur-3xl" />
 
-        <div className="relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-500 shadow-lg shadow-blue-900/40">
-              <Building2 className="h-5 w-5 text-white" />
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/30 bg-blue-500/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-200">
-              <Sparkles className="h-3.5 w-3.5" />
-              EIS v2.0 Enterprise
-            </span>
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 shadow-lg shadow-blue-950/50">
+            <Building2 className="h-5 w-5 text-white" />
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-3.5 py-1 text-xs font-bold uppercase tracking-widest text-cyan-200">
+            <Sparkles className="h-3.5 w-3.5" />
+            EIS v2.0
+          </span>
+        </div>
+
+        <div className="relative z-10 my-auto max-w-xl space-y-6 py-6">
+          <div>
+            <h1 className="text-4xl xl:text-5xl font-extrabold leading-[1.12] tracking-tight text-white">
+              Employee{' '}
+              <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-indigo-200 bg-clip-text text-transparent">
+                Information
+              </span>{' '}
+              System
+            </h1>
+            <p className="mt-3 text-base xl:text-lg leading-relaxed text-slate-300">
+              Unified workspace for employee records, leave approvals, shifts, and payroll.
+            </p>
           </div>
 
-          <h1 className="mt-8 text-4xl font-extrabold leading-tight tracking-tight text-white">
-            Employee Information System
-          </h1>
-          <p className="mt-4 max-w-md text-base leading-relaxed text-slate-300">
-            Unified people operations hub for employee profiles, organizational departments,
-            two-stage leave workflows, shift tracking, Ethiopian payroll, and audit governance.
-          </p>
-
-          <div className="mt-9 grid gap-3">
-            {[
-              {
-                title: 'Role-Based Access Control',
-                desc: 'Dedicated permissions for STAFF, MANAGER, HR, and ADMIN actors',
-              },
-              {
-                title: 'Ethiopian Payroll & Tax Engine',
-                desc: 'Progressive income tax brackets, overtime, and 7%/11% pension splits',
-              },
-              {
-                title: 'Admin-Verified Self-Registration',
-                desc: 'New employees request accounts and unlock login upon admin approval',
-              },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="flex items-start gap-3.5 rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-md transition-colors hover:bg-white/10"
-              >
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-                <div>
-                  <p className="text-sm font-bold text-white">{item.title}</p>
-                  <p className="mt-0.5 text-xs text-slate-300">{item.desc}</p>
-                </div>
-              </div>
-            ))}
+          <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#0d193d]/60 shadow-2xl shadow-slate-950/60">
+            <img
+              src="/eis-hero.jpg"
+              alt="Employee profile and workforce analytics workspace illustration"
+              className="w-full h-auto max-h-[360px] object-cover object-center"
+            />
           </div>
         </div>
 
-        <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-300">
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 text-blue-300" />
-            JWT Secured REST API
+        <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-5 text-xs font-medium text-slate-300">
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-cyan-300" />
+            Verified Role-Based Access
           </span>
-          <span>Spring Boot 3 &bull; React &bull; MySQL</span>
+          <span className="text-slate-400">STAFF &bull; MANAGER &bull; HR &bull; ADMIN</span>
         </div>
       </div>
 
-      {/* Right Sign-In Form */}
-      <div className="relative flex flex-1 items-center justify-center p-6 sm:p-12">
-        <div className="pointer-events-none absolute right-10 top-10 h-64 w-64 rounded-full bg-indigo-200/40 blur-3xl" />
+      {/* Right Sign-In Area */}
+      <div className="bg-subtle-grid relative flex flex-1 items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/40 to-blue-50/50 p-6 sm:p-12">
+        <div className="pointer-events-none absolute right-12 top-12 h-72 w-72 rounded-full bg-indigo-300/25 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-12 left-12 h-72 w-72 rounded-full bg-sky-300/20 blur-3xl" />
 
-        <div className="animate-fade-up relative z-10 w-full max-w-md rounded-3xl border border-slate-200/90 bg-white/95 p-8 shadow-2xl shadow-slate-300/40 backdrop-blur">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/25">
-              <Lock className="h-5 w-5" />
+        <div className="animate-fade-up relative z-10 w-full max-w-[480px] rounded-3xl border border-slate-200/90 bg-white/95 p-8 sm:p-10 shadow-2xl shadow-indigo-950/10 backdrop-blur">
+          <div className="flex items-center gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/30">
+              <Lock className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Welcome back</h2>
-              <p className="text-sm text-slate-500">Sign in with your approved EIS account</p>
+              <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+                Workforce Portal
+              </span>
+              <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">Welcome back</h2>
+              <p className="mt-0.5 text-sm text-slate-600">Sign in with your approved EIS account</p>
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="mt-7 space-y-5">
+          <form onSubmit={handleLogin} className="mt-8 space-y-5">
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
               >
                 {error}
               </div>
@@ -174,26 +210,44 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
 
             <Field label="Username">
               <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <User className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
                 <Input
                   required
                   autoFocus
                   placeholder="Enter your username"
-                  className="pl-9"
+                  className="h-11 pl-10 text-[15px]"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                 />
               </div>
             </Field>
 
-            <Field label="Password">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Password
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotErr(null);
+                    setForgotMsg(null);
+                    setForgotForm((p) => ({ ...p, username: username.trim() || p.username }));
+                    setResetForm((p) => ({ ...p, username: username.trim() || p.username }));
+                    setForgotOpen(true);
+                  }}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
                 <Input
                   type={showPwd ? 'text' : 'password'}
                   required
                   placeholder="Enter your password"
-                  className="pl-9 pr-10"
+                  className="h-11 pl-10 pr-11 text-[15px]"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -201,20 +255,20 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
                   type="button"
                   onClick={() => setShowPwd((v) => !v)}
                   aria-label={showPwd ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-2.5 text-slate-400 transition-colors hover:text-slate-700"
+                  className="absolute right-3 top-3 text-slate-400 transition-colors hover:text-slate-700"
                 >
-                  {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPwd ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
-            </Field>
+            </div>
 
-            <Button type="submit" size="lg" className="w-full" disabled={loading}>
+            <Button type="submit" size="lg" className="h-12 w-full text-base font-bold" disabled={loading}>
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
 
-          <div className="mt-6 flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/90 px-4 py-3 text-sm">
-            <span className="text-slate-600">New employee without login?</span>
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3.5 text-sm">
+            <span className="font-medium text-slate-600">New employee without login?</span>
             <Button type="button" variant="secondary" size="sm" onClick={() => setRegOpen(true)}>
               <UserPlus className="h-4 w-4 text-indigo-600" />
               Create Account
@@ -299,6 +353,104 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
             <Button type="submit" disabled={regBusy}>{regBusy ? 'Submitting...' : 'Submit for Approval'}</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="Forgot Password Recovery"
+        subtitle="Request an administrator-verified reset code, or enter your 8-character code to set a new password."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => { setForgotTab('request'); setForgotErr(null); }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${forgotTab === 'request' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              1. Request Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => { setForgotTab('complete'); setForgotErr(null); }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${forgotTab === 'complete' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              2. Enter Reset Code
+            </button>
+          </div>
+
+          {forgotErr && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{forgotErr}</div>}
+          {forgotMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{forgotMsg}</div>}
+
+          {forgotTab === 'request' ? (
+            <form onSubmit={handleForgotRequest} className="space-y-4">
+              <Field label="Username">
+                <Input
+                  required
+                  value={forgotForm.username}
+                  onChange={(e) => setForgotForm({ ...forgotForm, username: e.target.value })}
+                />
+              </Field>
+              <Field label="Registered Email or Phone" hint="Verified against your employee profile">
+                <Input
+                  required
+                  placeholder="email@company.com or +2519..."
+                  value={forgotForm.contactInfo}
+                  onChange={(e) => setForgotForm({ ...forgotForm, contactInfo: e.target.value })}
+                />
+              </Field>
+              <Field label="Reason (Optional)">
+                <Input
+                  placeholder="Forgot password / locked out"
+                  value={forgotForm.reason}
+                  onChange={(e) => setForgotForm({ ...forgotForm, reason: e.target.value })}
+                />
+              </Field>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setForgotOpen(false)}>Close</Button>
+                <Button type="submit" disabled={forgotBusy}>
+                  <KeyRound className="h-4 w-4" />
+                  {forgotBusy ? 'Sending...' : 'Request Reset Code'}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleCompleteReset} className="space-y-4">
+              <Field label="Username">
+                <Input
+                  required
+                  value={resetForm.username}
+                  onChange={(e) => setResetForm({ ...resetForm, username: e.target.value })}
+                />
+              </Field>
+              <Field label="Admin Verification Code" hint="8-character one-time code from your Admin">
+                <Input
+                  required
+                  className="font-mono uppercase tracking-widest"
+                  placeholder="e.g. K7M9P2XQ"
+                  value={resetForm.resetCode}
+                  onChange={(e) => setResetForm({ ...resetForm, resetCode: e.target.value.toUpperCase() })}
+                />
+              </Field>
+              <Field label="New Password" hint="Minimum 8 characters">
+                <Input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={resetForm.newPassword}
+                  onChange={(e) => setResetForm({ ...resetForm, newPassword: e.target.value })}
+                />
+              </Field>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setForgotOpen(false)}>Close</Button>
+                <Button type="submit" variant="success" disabled={forgotBusy}>
+                  {forgotBusy ? 'Updating...' : 'Reset Password'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
       </Modal>
     </div>
   );

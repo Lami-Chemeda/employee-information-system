@@ -8,17 +8,26 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900;
+    @apply bg-slate-50 text-slate-900 font-sans text-[15px] leading-relaxed antialiased selection:bg-indigo-100 selection:text-indigo-900;
     background-image:
-      radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.06) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 45%);
+      radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.08) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.08) 0px, transparent 48%);
     background-attachment: fixed;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-tight;
   }
 }
 
 @layer utilities {
   .animate-fade-up {
     animation: fadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .bg-subtle-grid {
+    background-image: radial-gradient(rgba(79, 70, 229, 0.14) 1px, transparent 1px);
+    background-size: 24px 24px;
   }
 }
 

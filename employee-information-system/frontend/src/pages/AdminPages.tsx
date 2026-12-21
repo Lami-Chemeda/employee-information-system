@@ -5,6 +5,7 @@ import type {
   AuditEventRow,
   EmployeeView,
   HrUserRow,
+  PasswordResetRequestRow,
   Role,
   SystemSetting,
   TaxBracket,
@@ -20,20 +21,25 @@ import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 
 export function AccountRequestsPage({ onUpdated }: { onUpdated: () => void }) {
+  const [tab, setTab] = useState<'accounts' | 'resets'>('accounts');
   const [rows, setRows] = useState<AccountRequestRow[]>([]);
+  const [resetRows, setResetRows] = useState<PasswordResetRequestRow[]>([]);
   const [emps, setEmps] = useState<EmployeeView[]>([]);
   const [approveTarget, setApproveTarget] = useState<AccountRequestRow | null>(null);
   const [approveForm, setApproveForm] = useState({ employeeId: '', assignedRole: 'STAFF', note: '' });
+  const [issuedCode, setIssuedCode] = useState<{ username: string; resetCode: string; expiresAt: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   async function load() {
     try {
-      const [reqs, e] = await Promise.all([
+      const [reqs, resets, e] = await Promise.all([
         api<AccountRequestRow[]>('/api/admin/account-requests'),
+        api<PasswordResetRequestRow[]>('/api/admin/password-resets'),
         api<EmployeeView[]>('/api/employees'),
       ]);
       setRows(reqs);
+      setResetRows(resets);
       setEmps(e);
       onUpdated();
     } catch (ex) {
@@ -80,6 +86,36 @@ export function AccountRequestsPage({ onUpdated }: { onUpdated: () => void }) {
     }
   }
 
+  async function approveReset(r: PasswordResetRequestRow) {
+    setErr(null);
+    try {
+      const res = await api<{ username: string; resetCode: string; expiresAt: string }>(
+        `/api/admin/password-resets/${r.id}/approve`,
+        { method: 'POST' },
+      );
+      setIssuedCode(res);
+      setMsg(`Generated one-time reset code for ${res.username}.`);
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : 'Approval failed');
+    }
+  }
+
+  async function rejectReset(r: PasswordResetRequestRow) {
+    const note = window.prompt(`Reason for rejecting reset request for ${r.username}:`, 'Identity not verified');
+    if (!note) return;
+    try {
+      await api(`/api/admin/password-resets/${r.id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      });
+      setMsg(`Rejected password reset for ${r.username}.`);
+      await load();
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : 'Rejection failed');
+    }
+  }
+
   const columns: Column<AccountRequestRow>[] = [
     { key: 'user', header: 'Applicant', accessor: (r) => `${r.username} ${r.fullName}`, render: (r) => <div><p className="font-bold text-slate-900">{r.fullName} ({r.username})</p><p className="text-xs text-slate-500">{r.email} &bull; {r.phone}</p></div> },
     { key: 'code', header: 'Emp Code', accessor: (r) => r.employeeCode || '—' },
@@ -104,20 +140,71 @@ export function AccountRequestsPage({ onUpdated }: { onUpdated: () => void }) {
   ];
 
   const pendingCount = rows.filter((r) => r.status === 'PENDING').length;
+  const pendingResetCount = resetRows.filter((r) => r.status === 'PENDING').length;
+
+  const resetColumns: Column<PasswordResetRequestRow>[] = [
+    { key: 'user', header: 'Username', accessor: (r) => r.username, render: (r) => <span className="font-bold text-slate-900">{r.username}</span> },
+    { key: 'contact', header: 'Contact Info', accessor: (r) => r.contactInfo },
+    { key: 'reason', header: 'Reason', accessor: (r) => r.reason || '—' },
+    { key: 'status', header: 'Status', accessor: (r) => r.status, render: (r) => <Badge status={r.status} /> },
+    { key: 'created', header: 'Requested', accessor: (r) => r.createdAt, render: (r) => formatDateTime(r.createdAt) },
+    {
+      key: 'actions', header: 'Decision', accessor: () => '',
+      render: (r) => r.status === 'PENDING' ? (
+        <div className="flex gap-1.5">
+          <Button size="sm" variant="success" onClick={() => void approveReset(r)}>
+            <Check className="h-3.5 w-3.5" />Issue Code
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => void rejectReset(r)}>
+            <X className="h-3.5 w-3.5" />Reject
+          </Button>
+        </div>
+      ) : <span className="text-xs text-slate-500">{r.reviewedBy ? `By ${r.reviewedBy}` : 'Processed'}</span>,
+    },
+  ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Access Verification"
-        title="Self-Registration Account Requests"
-        description="Verify employee identities, link employee records, and approve or reject new login requests."
+        title="Account & Password Reset Requests"
+        description="Verify employee identities, approve new login requests, and issue one-time password recovery codes."
         icon={UserCheck}
-        actions={<Badge status={pendingCount > 0 ? 'PENDING' : 'INFO'}>{pendingCount} pending</Badge>}
+        actions={
+          <Badge status={pendingCount + pendingResetCount > 0 ? 'PENDING' : 'INFO'}>
+            {pendingCount + pendingResetCount} pending
+          </Badge>
+        }
       />
+
+      <div className="inline-flex rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xs">
+        <Button size="sm" variant={tab === 'accounts' ? 'primary' : 'ghost'} onClick={() => setTab('accounts')}>
+          New Accounts ({pendingCount} pending)
+        </Button>
+        <Button size="sm" variant={tab === 'resets' ? 'primary' : 'ghost'} onClick={() => setTab('resets')}>
+          Password Resets ({pendingResetCount} pending)
+        </Button>
+      </div>
+
+      {issuedCode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+          <div>
+            <p className="font-bold">One-Time Reset Code for <span className="underline">{issuedCode.username}</span></p>
+            <p className="text-xs text-indigo-700">Share this code with the employee (valid for 30 minutes):</p>
+          </div>
+          <span className="rounded-xl bg-white px-4 py-2 font-mono text-lg font-extrabold tracking-widest text-indigo-700 shadow-xs border border-indigo-200">
+            {issuedCode.resetCode}
+          </span>
+        </div>
+      )}
 
       {err && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{err}</div>}
       {msg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{msg}</div>}
-      <DataTable rows={rows} columns={columns} rowKey={(r) => r.id} />
+      {tab === 'accounts' ? (
+        <DataTable rows={rows} columns={columns} rowKey={(r) => r.id} />
+      ) : (
+        <DataTable rows={resetRows} columns={resetColumns} rowKey={(r) => r.id} />
+      )}
 
       <Modal open={approveTarget !== null} onClose={() => setApproveTarget(null)} title={`Approve Account — ${approveTarget?.username ?? ''}`} maxWidth="max-w-md">
         <form onSubmit={approve} className="space-y-4">

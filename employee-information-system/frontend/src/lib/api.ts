@@ -45,7 +45,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
           .map(([k, v]) => `${k}: ${v}`)
           .join('; ')
       : '';
-    const msg = fieldMsg || errObj?.error || errObj?.message || `Request failed (${res.status})`;
+    const rawMsg = fieldMsg || errObj?.error || errObj?.message || '';
+    const msg =
+      rawMsg ||
+      (res.status >= 500 && !text
+        ? 'Backend server on port 8080 is not ready or unreachable. Wait a few seconds and click Refresh.'
+        : `Request failed (${res.status})`);
     if (res.status === 401 && path !== '/api/auth/login') {
       saveSession(null);
       window.dispatchEvent(new CustomEvent('eis:unauthorized'));
