@@ -53,7 +53,15 @@ export function DashboardPage({ isStaff }: { isStaff: boolean }) {
   }, [deptFilter]);
 
   if (error) {
-    return <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <span>{error}</span>
+        <Button size="sm" variant="secondary" onClick={() => void load()}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </Button>
+      </div>
+    );
   }
   if (!data) {
     return <div className="py-12 text-center text-sm text-slate-500">Loading workspace metrics...</div>;
@@ -125,14 +133,17 @@ export function DashboardPage({ isStaff }: { isStaff: boolean }) {
         <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-blue-400/20 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-blue-200">
-              <Sparkles className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-cyan-200">
+              <Sparkles className="h-3.5 w-3.5" />
               {data.scopeLabel}
             </span>
-            <h3 className="mt-2.5 text-2xl font-extrabold tracking-tight text-white">
-              Workforce &amp; Operations Overview
+            <h3 className="mt-3 text-3xl font-extrabold tracking-tight text-white">
+              Workforce &amp;{' '}
+              <span className="bg-gradient-to-r from-cyan-300 to-blue-200 bg-clip-text text-transparent">
+                Operations Overview
+              </span>
             </h3>
-            <p className="mt-1 text-sm text-slate-300">
+            <p className="mt-1.5 text-sm text-slate-200">
               Real-time employee headcount, daily shift attendance, leave pipeline, and payroll totals.
             </p>
           </div>

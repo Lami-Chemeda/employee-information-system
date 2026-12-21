@@ -148,6 +148,18 @@ export interface AccountRequestRow {
   createdAt: string;
 }
 
+export interface PasswordResetRequestRow {
+  id: number;
+  username: string;
+  contactInfo: string;
+  reason: string;
+  status: string;
+  expiresAt: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
 export interface HrUserRow {
   username: string;
   role: Role;

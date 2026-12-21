@@ -1,108 +1,101 @@
 # Employee Information System (EIS v2.0)
 
-A layered Java 17 Swing Employee Information & HR Management System backed by MySQL.
+Modern full-stack web-based HR, Workforce, Leave, Attendance & Ethiopian Payroll Management platform migrated from Java Swing to **Java + Spring Boot (REST API + Spring Security + Spring Data JPA + Flyway + Swagger/OpenAPI)** and **React + TypeScript + Tailwind CSS + shadcn/ui + Recharts**.
+
+---
+
+## Architecture & Technology Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui-style components, Recharts, Lucide Icons |
+| **Backend** | Java (17/21), Spring Boot 3.4, Spring Web (REST API + JSON), Spring Security (JWT + RBAC), Spring Data JPA + Hibernate |
+| **Database & Migration** | MySQL 8+ (`employeeinfo`), MySQL Connector/J, Flyway (`backend/src/main/resources/db/migration/V1__eis_full_schema.sql`) |
+| **API Docs** | Swagger / OpenAPI 3 (`springdoc-openapi` at `/swagger-ui.html`) |
+| **Testing** | Backend: JUnit 5 + Mockito (`mvn test`) • Frontend: Vitest + React Testing Library (`npm test`) |
+
+---
+
+## Implemented Modules
+
+- **Authentication & Self-Registration Approval**: JWT sign-in (`STAFF`, `MANAGER`, `HR`, `ADMIN`), **Create Account** self-registration workflow held as `PENDING` until Administrator verification, employee record linking, and forced/voluntary password rotation (`BCrypt` + legacy PBKDF2 auto-upgrade).
+- **Role-Scoped Dashboard & Analytics**: Live KPI cards, department filter, Recharts workforce/leave breakdown chart, and Action Inbox alerts.
+- **Employees & Departments**: Employee directory, offboarding workflow (preserving historical payroll/leave/reviews), safe delete guards, HR job/department/manager assignment, salary revision history, and department budget tracking.
+- **Attendance & Shifts**: Daily check-in/check-out, configurable work shift policy, automatic lateness/break/overtime calculation, missed-checkout flagging, and HR manual time correction.
+- **Leave & Holidays**: Dynamic leave balance ledger, 2-stage Manager &rarr; HR approval pipeline, leave policy management, and public holiday calendar.
+- **Payroll & Payslips**: Configurable Ethiopian progressive income tax brackets, overtime multiplier, unpaid leave deduction, 7% / 11% pension calculation, draft adjustments, run finalization, and printable payslips.
+- **Reviews, Documents & Governance**: 5-criteria performance reviews with employee acknowledgment, document vault with expiry tracking, in-app notifications, announcements, system settings, and paginated audit logs.
+
+---
 
 ## Project Structure
 
-```text
-src/main/java/com/eims/
-├── app/        # Main entry point (Main)
-├── config/     # Environment DB config, bounded JDBC connection pool, schema inspector
-├── model/      # Domain enums, input/output records, and session model
-├── security/   # PBKDF2-HMAC-SHA256 password hashing and password-change validation
-├── dao/        # Parameterized JDBC DAOs, transactions, and audit logging
-├── service/    # Validation, business services, and CSV/HTML report exports
-└── ui/         # Modern Nimbus workspace, KPI dashboard, dialogs, and payslip viewer
-```
+- `backend/` — Spring Boot REST API, JPA entities, Flyway SQL migrations, JWT security, JUnit 5 & Mockito tests
+- `frontend/` — React + TypeScript + Tailwind CSS + Recharts SPA + Vitest tests
+- `database/` — MySQL setup helper (`database/setup-mysql.sh`) and historical SQL scripts
+- `docs/` — System UML diagrams (`docs/use-case-diagram.png`)
 
-## Requirements
+---
 
-- JDK 17 or newer and Maven 3.8 or newer
-- MySQL 8 or compatible MariaDB
+## Prerequisites
 
-## Database Setup
+- **Java 17 or Java 21 JDK** & **Maven 3.9+**
+- **Node.js 20+** & **npm**
+- **MySQL 8.x**
 
-### Quick One-Command Setup (Recommended)
-Run the automated setup script (works for both fresh databases and upgrades from older versions, and configures the `eis_app` user):
+---
+
+## Quick Start
+
+### 1. Provision MySQL Database & User
 
 ```bash
-bash database/setup-mysql.sh 'YOUR_DB_PASSWORD'
+bash database/setup-mysql.sh 'EisPass123!'
 ```
 
-### Manual Setup
-For a **new installation**, run all three scripts in order:
+### Quickest Way: Run Both Side-by-Side with One Command
 
 ```bash
-sudo mysql < database/schema.sql
-sudo mysql < database/hr-upgrade.sql
-sudo mysql < database/v2-professional-upgrade.sql
-sudo mysql < database/v3-blueprint-upgrade.sql
+bash start-dev.sh
 ```
 
-For an **existing installation**, back up both databases first:
+Or run them manually in two separate terminals:
 
-```bash
-sudo mysqldump --databases employees employeeinfo > "$HOME/eims-backup.sql"
-```
-
-If upgrading from the original pre-HR schema, run `database/upgrade-existing.sql`, then `database/hr-upgrade.sql`, and then `database/v2-professional-upgrade.sql`.
-
-Apply database grants for the application user:
-
-```sql
-CREATE USER IF NOT EXISTS 'eis_app'@'localhost' IDENTIFIED BY 'YOUR_DB_PASSWORD';
-
-GRANT SELECT, INSERT, UPDATE ON employees.login TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.employee TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.hr_user TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.hr_profile TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.department TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.leave_type_policy TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.holiday TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.leave_request TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.work_shift TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.attendance TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT ON employeeinfo.salary_history TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.payroll_run TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.payroll_entry TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.performance_review TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.employee_document TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.account_request TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT ON employeeinfo.leave_balance_tx TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.system_setting TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.tax_bracket TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE ON employeeinfo.notification TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON employeeinfo.announcement TO 'eis_app'@'localhost';
-GRANT SELECT, INSERT ON employeeinfo.audit_event TO 'eis_app'@'localhost';
-GRANT SELECT ON employeeinfo.schema_version TO 'eis_app'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-## Build and Run
+### 2. Run the Spring Boot Backend (Terminal 1 — port `8080`)
 
 ```bash
 export EIS_DB_USER=eis_app
-export EIS_DB_PASSWORD='YOUR_DB_PASSWORD'
-mvn clean package
-java -jar target/employee-information-system.jar
+export EIS_DB_PASSWORD='EisPass123!'
+cd backend
+mvn spring-boot:run
 ```
 
-Optional environment variables: `EIS_DB_HOST` (default `localhost`), `EIS_DB_PORT` (default `3306`), and `EIS_DB_SCHEMA` (default `employeeinfo`).
+Flyway automatically applies/validates `employeeinfo` schema migrations on startup.
+Interactive Swagger UI is available at: `http://localhost:8080/swagger-ui.html`
 
-Demo admin credentials for a fresh database: `lami` / `chemeda` (change via **Account > Change password**).
+### 3. Run the React Frontend (port `5173`)
 
-## Key Features
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-- **Dashboard & Action Inbox**: Live KPI cards, department headcount chart, and role-aware alerts (pending leave reviews, expiring documents, open check-in reminders, unlinked accounts).
-- **Employee Directory & Lifecycle**: Employee codes (`EMP-0001`), date of birth, contract types, emergency contacts, HR profile management with department/manager dropdowns, salary revision history, and soft-delete offboarding.
-- **Departments**: Dedicated department directory with codes, locations, annual budgets, department heads, headcount, and salary totals.
-- **Leave & Holidays**: Configurable leave types & annual quotas, balance tracking, overlap detection, public holiday exclusion, and two-stage Manager -> HR/Admin approval with decision notes.
-- **Attendance & Shifts**: Daily check-in/out with shift rules (worked hours, late minutes, overtime), HR corrections, and monthly attendance summaries.
-- **Payroll & Payslips**: Monthly draft/finalized payroll runs integrating overtime pay, unpaid leave deductions, and progressive income tax, plus printable HTML payslips.
-- **Performance & Documents**: Rating-based performance reviews with employee acknowledgement, plus document tracking with expiry status alerts.
-- **Security, Self-Registration & Auditing**: PBKDF2-SHA256 hashing, employee self-registration (`Create account`) requiring admin verification/approval (`Account Requests`) before sign-in, forced first-login password rotation for admin-reset passwords, action audit trail, and formula-safe CSV/HTML export.
+Open `http://localhost:5173` in your browser (Vite proxies `/api` requests to `http://localhost:8080`).
 
-## Tests
+### Seeded Administrator Credentials
 
-- `mvn test` runs all unit tests cleanly offline.
-- MySQL integration tests (`HrServiceMySqlTest`, `AccountPasswordsMySqlTest`) run when explicitly enabled via `EIS_HR_TEST_CONFIRM_DISPOSABLE=YES` (or `EIS_TEST_MYSQL_URL`) against a disposable database.
+- **Username:** `lami`
+- **Password:** `chemeda`
+
+---
+
+## Automated Tests & Production Build
+
+```bash
+# Backend unit & Mockito service tests
+cd backend && mvn test
+
+# Frontend unit & component tests + TypeScript/Vite build
+cd frontend && npm test && npm run build
+```

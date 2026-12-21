@@ -1,6 +1,11 @@
-/target/
-/out/
+target/
+backend/target/
+frontend/node_modules/
+frontend/dist/
+out/
 *.class
 .idea/
-documentation.docx
 .vscode/
+documentation.docx
+.env
+docs/use-case-diagram.png
