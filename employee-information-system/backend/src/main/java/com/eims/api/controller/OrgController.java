@@ -2,6 +2,7 @@ package com.eims.api.controller;
 
 import com.eims.api.dto.Dtos.*;
 import com.eims.api.entity.Department;
+import com.eims.api.entity.OnboardingTask;
 import com.eims.api.entity.SalaryHistory;
 import com.eims.api.security.UserPrincipal;
 import com.eims.api.service.DashboardService;
@@ -111,6 +112,42 @@ public class OrgController {
                                               @PathVariable Integer id) {
         orgService.deleteEmployee(principal.username(), id);
         return Map.of("message", "Employee permanently deleted.");
+    }
+
+    @GetMapping("/org-chart")
+    public List<Map<String, Object>> orgChart() {
+        return orgService.listOrgChart();
+    }
+
+    @GetMapping("/employees/{id}/onboarding")
+    public List<OnboardingTask> listOnboarding(@AuthenticationPrincipal UserPrincipal principal,
+                                               @PathVariable Integer id) {
+        if ("STAFF".equals(principal.role()) && !id.equals(principal.employeeId())) {
+            throw new SecurityException("Staff can only view their own onboarding checklist.");
+        }
+        return orgService.listOnboarding(id);
+    }
+
+    @PostMapping("/employees/{id}/onboarding")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    public OnboardingTask addOnboarding(@AuthenticationPrincipal UserPrincipal principal,
+                                        @PathVariable Integer id,
+                                        @Valid @RequestBody OnboardingTaskRequest req) {
+        return orgService.addOnboardingTask(principal.username(), id, req);
+    }
+
+    @PatchMapping("/onboarding/{taskId}/toggle")
+    public OnboardingTask toggleOnboarding(@AuthenticationPrincipal UserPrincipal principal,
+                                           @PathVariable Long taskId) {
+        return orgService.toggleOnboardingTask(principal.username(), principal.role(), principal.employeeId(), taskId);
+    }
+
+    @DeleteMapping("/onboarding/{taskId}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    public Map<String, String> deleteOnboarding(@AuthenticationPrincipal UserPrincipal principal,
+                                              @PathVariable Long taskId) {
+        orgService.deleteOnboardingTask(principal.username(), taskId);
+        return Map.of("message", "Onboarding task deleted.");
     }
 
     @GetMapping("/departments")

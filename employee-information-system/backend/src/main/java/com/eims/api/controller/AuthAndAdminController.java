@@ -72,13 +72,7 @@ public class AuthAndAdminController {
 
     @PostMapping("/auth/forgot-password")
     public Map<String, Object> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
-        PasswordResetRequest created = authService.requestPasswordReset(req);
-        return Map.of(
-                "id", created.getId(),
-                "username", created.getUsername(),
-                "status", created.getStatus(),
-                "message", "Reset request sent to administrators. Once approved, enter the 8-character reset code below."
-        );
+        return authService.requestPasswordReset(req);
     }
 
     @PostMapping("/auth/reset-password")

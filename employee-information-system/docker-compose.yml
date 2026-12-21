@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: employeeinfo
+      MYSQL_USER: ${EIS_DB_USER:-eis_app}
+      MYSQL_PASSWORD: ${EIS_DB_PASSWORD:-EisPass123!}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-RootPass123!}
+    volumes:
+      - eis_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      EIS_DB_HOST: mysql
+      EIS_DB_PORT: 3306
+      EIS_DB_SCHEMA: employeeinfo
+      EIS_DB_USER: ${EIS_DB_USER:-eis_app}
+      EIS_DB_PASSWORD: ${EIS_DB_PASSWORD:-EisPass123!}
+      EIS_JWT_SECRET: ${EIS_JWT_SECRET:-change-this-256-bit-production-secret-key-for-eis-v2!}
+      EIS_CORS_ORIGINS: http://localhost,http://localhost:5173
+      EIS_UPLOAD_DIR: /data/uploads
+    volumes:
+      - eis_uploads:/data/uploads
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  eis_mysql_data:
+  eis_uploads:

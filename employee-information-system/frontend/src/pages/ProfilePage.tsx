@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import {
   Briefcase,
   Building2,
+  CheckSquare,
   CreditCard,
   Mail,
   MapPin,
   Phone,
   Shield,
+  Square,
   TrendingUp,
   UserCheck,
 } from 'lucide-react';
-import type { AuthSession, EmployeeView } from '@/types/eis';
+import type { AuthSession, EmployeeView, OnboardingTask } from '@/types/eis';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
@@ -28,6 +30,7 @@ interface SalaryHistoryItem {
 export function ProfilePage({ session }: { session: AuthSession }) {
   const [emp, setEmp] = useState<EmployeeView | null>(null);
   const [history, setHistory] = useState<SalaryHistoryItem[]>([]);
+  const [tasks, setTasks] = useState<OnboardingTask[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,13 +38,20 @@ export function ProfilePage({ session }: { session: AuthSession }) {
     Promise.all([
       api<EmployeeView>(`/api/employees/${session.employeeId}`),
       api<SalaryHistoryItem[]>(`/api/employees/${session.employeeId}/salary-history`),
+      api<OnboardingTask[]>(`/api/employees/${session.employeeId}/onboarding`),
     ])
-      .then(([e, h]) => {
+      .then(([e, h, t]) => {
         setEmp(e);
         setHistory(h);
+        setTasks(t);
       })
       .catch((e) => setErr(e instanceof Error ? e.message : 'Unable to load profile'));
   }, [session.employeeId]);
+
+  async function toggleTask(taskId: number) {
+    const updated = await api<OnboardingTask>(`/api/onboarding/${taskId}/toggle`, { method: 'PATCH' });
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  }
 
   if (!session.employeeId) {
     return (
@@ -85,6 +95,7 @@ export function ProfilePage({ session }: { session: AuthSession }) {
     { icon: Briefcase, label: 'Job Title', value: emp.jobTitle || '—' },
     { icon: UserCheck, label: 'Reporting Manager', value: emp.managerName || '—' },
     { icon: Shield, label: 'Contract & Hire Date', value: `${emp.contractType} • ${emp.hireDate || '—'}` },
+    { icon: CreditCard, label: 'Bank Account / TIN', value: `${emp.bankAccount || '—'} • TIN: ${emp.tinNumber || '—'}` },
     { icon: Phone, label: 'Emergency Contact', value: [emp.emergencyContactName, emp.emergencyContactPhone].filter(Boolean).join(' • ') || '—' },
   ];
 
@@ -165,6 +176,47 @@ export function ProfilePage({ session }: { session: AuthSession }) {
                 </div>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-xl bg-indigo-50 p-2 text-indigo-600">
+              <CheckSquare className="h-4 w-4" />
+            </div>
+            <div>
+              <h4 className="font-bold text-slate-900">Onboarding Checklist</h4>
+              <p className="text-xs text-slate-500">Track and check off your HR, Payroll, and IT setup tasks</p>
+            </div>
+          </div>
+          <Badge tone="blue">{tasks.filter((t) => t.completed).length} / {tasks.length} done</Badge>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {tasks.length === 0 ? (
+            <p className="text-sm text-slate-500">No onboarding tasks assigned.</p>
+          ) : (
+            tasks.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => void toggleTask(t.id)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-left text-sm transition-colors hover:bg-indigo-50/40"
+              >
+                <span className="flex items-center gap-3">
+                  {t.completed ? (
+                    <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="h-4 w-4 text-slate-400 shrink-0" />
+                  )}
+                  <span className={t.completed ? 'line-through text-slate-400' : 'font-semibold text-slate-900'}>
+                    {t.title}
+                  </span>
+                </span>
+                <Badge tone="purple">{t.category}</Badge>
+              </button>
+            ))
           )}
         </CardContent>
       </Card>

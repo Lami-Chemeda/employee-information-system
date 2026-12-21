@@ -72,7 +72,15 @@ public final class Dtos {
             LocalDate probationEndDate,
             @NotBlank String employmentStatus,
             String email,
-            Integer managerId
+            Integer managerId,
+            @Size(max = 64) String bankAccount,
+            @Size(max = 32) String tinNumber
+    ) {}
+
+    public record OnboardingTaskRequest(
+            @NotBlank @Size(max = 140) String title,
+            @NotBlank @Size(max = 32) String category,
+            LocalDate dueDate
     ) {}
 
     public record SalaryRevisionRequest(@NotNull @DecimalMin("0.00") BigDecimal newSalary,
@@ -88,7 +96,8 @@ public final class Dtos {
             String emergencyContactPhone, String photoPath, boolean deleted,
             String jobTitle, Integer departmentId, String departmentName,
             LocalDate hireDate, LocalDate probationEndDate, String employmentStatus,
-            String email, Integer managerId, String managerName
+            String email, Integer managerId, String managerName,
+            String bankAccount, String tinNumber
     ) {}
 
     public record DepartmentRequest(
@@ -194,6 +203,7 @@ public final class Dtos {
             Long entryId, Integer runId, int year, int month, String runStatus,
             String organizationName, String currencySymbol,
             Integer employeeId, String employeeCode, String employeeName, String jobTitle, String department,
+            String bankAccount, String tinNumber,
             BigDecimal baseSalary, BigDecimal allowances, BigDecimal bonuses,
             BigDecimal overtimeHours, BigDecimal overtimePay,
             int unpaidLeaveDays, BigDecimal unpaidLeaveDeduction,

@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { EmployeesPage } from './pages/EmployeesPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
+import { OrgChartPage } from './pages/OrgChartPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { LeavePage } from './pages/LeavePage';
 import { PayrollPage } from './pages/PayrollPage';
@@ -82,6 +83,7 @@ export default function App() {
       {activeNav === 'profile' && <ProfilePage session={session} />}
       {activeNav === 'employees' && <EmployeesPage role={session.role} />}
       {activeNav === 'departments' && <DepartmentsPage role={session.role} />}
+      {activeNav === 'org-chart' && <OrgChartPage />}
       {activeNav === 'attendance' && <AttendancePage session={session} />}
       {activeNav === 'leave' && <LeavePage session={session} />}
       {activeNav === 'payroll' && <PayrollPage role={session.role} />}

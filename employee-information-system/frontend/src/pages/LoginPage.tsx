@@ -42,6 +42,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
   const [forgotForm, setForgotForm] = useState({ username: '', contactInfo: '', reason: '' });
   const [resetForm, setResetForm] = useState({ username: '', resetCode: '', newPassword: '' });
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
+  const [generatedOtp, setGeneratedOtp] = useState<string | null>(null);
   const [forgotErr, setForgotErr] = useState<string | null>(null);
   const [forgotBusy, setForgotBusy] = useState(false);
 
@@ -94,14 +95,18 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
     e.preventDefault();
     setForgotErr(null);
     setForgotMsg(null);
+    setGeneratedOtp(null);
     setForgotBusy(true);
     try {
-      const res = await api<{ message: string }>('/api/auth/forgot-password', {
+      const res = await api<{ message: string; verificationCode?: string }>('/api/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify(forgotForm),
       });
       setForgotMsg(res.message);
-      setResetForm((prev) => ({ ...prev, username: forgotForm.username.trim() }));
+      if (res.verificationCode) {
+        setGeneratedOtp(res.verificationCode);
+      }
+      setResetForm((prev) => ({ ...prev, username: forgotForm.username.trim(), resetCode: '' }));
       setForgotTab('complete');
     } catch (err) {
       setForgotErr(err instanceof Error ? err.message : 'Request failed');
@@ -121,6 +126,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
         body: JSON.stringify(resetForm),
       });
       setForgotMsg(res.message);
+      setGeneratedOtp(null);
       setUsername(resetForm.username.trim());
       setResetForm({ username: '', resetCode: '', newPassword: '' });
     } catch (err) {
@@ -359,7 +365,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
         title="Forgot Password Recovery"
-        subtitle="Request an administrator-verified reset code, or enter your 8-character code to set a new password."
+        subtitle="Verify your username and email/phone to generate a 6-digit random code and set a new password."
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
@@ -369,19 +375,30 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
               onClick={() => { setForgotTab('request'); setForgotErr(null); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${forgotTab === 'request' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
             >
-              1. Request Reset
+              1. Generate Code
             </button>
             <button
               type="button"
               onClick={() => { setForgotTab('complete'); setForgotErr(null); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${forgotTab === 'complete' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
             >
-              2. Enter Reset Code
+              2. Reset Password
             </button>
           </div>
 
           {forgotErr && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{forgotErr}</div>}
           {forgotMsg && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{forgotMsg}</div>}
+          {generatedOtp && (
+            <div className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Your Random Reset Code</p>
+                <p className="text-xs text-indigo-600">Enter this 6-digit number below (valid 15 min)</p>
+              </div>
+              <span className="rounded-lg bg-white px-3 py-1.5 font-mono text-xl font-extrabold tracking-widest text-indigo-700 border border-indigo-200 shadow-xs">
+                {generatedOtp}
+              </span>
+            </div>
+          )}
 
           {forgotTab === 'request' ? (
             <form onSubmit={handleForgotRequest} className="space-y-4">
@@ -424,13 +441,13 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
                   onChange={(e) => setResetForm({ ...resetForm, username: e.target.value })}
                 />
               </Field>
-              <Field label="Admin Verification Code" hint="8-character one-time code from your Admin">
+              <Field label="Verification Code" hint="Enter the 6-digit random code">
                 <Input
                   required
-                  className="font-mono uppercase tracking-widest"
-                  placeholder="e.g. K7M9P2XQ"
+                  className="font-mono tracking-widest"
+                  placeholder="e.g. 482917"
                   value={resetForm.resetCode}
-                  onChange={(e) => setResetForm({ ...resetForm, resetCode: e.target.value.toUpperCase() })}
+                  onChange={(e) => setResetForm({ ...resetForm, resetCode: e.target.value.trim() })}
                 />
               </Field>
               <Field label="New Password" hint="Minimum 8 characters">

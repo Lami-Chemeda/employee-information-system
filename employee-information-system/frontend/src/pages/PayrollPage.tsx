@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, CreditCard, FileText, Pencil, Play, Printer } from 'lucide-react';
+import { CheckCircle2, CreditCard, Download, FileText, Pencil, Play, Printer } from 'lucide-react';
 import type { PayslipView, Role } from '@/types/eis';
-import { api } from '@/lib/api';
-import { formatMoney } from '@/lib/utils';
+import { api, apiDownload } from '@/lib/api';
+import { exportRowsToCsv, formatMoney } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
@@ -117,6 +117,14 @@ export function PayrollPage({ role }: { role: Role }) {
       render: (r) => (
         <div className="flex gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => setPayslip(r)} title="View Payslip"><FileText className="h-3.5 w-3.5" /></Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void apiDownload(`/api/payroll/payslips/${r.entryId}/pdf`, `payslip-${r.employeeCode}-${r.year}-${r.month}.pdf`)}
+            title="Download Official PDF Payslip"
+          >
+            <Download className="h-3.5 w-3.5 text-indigo-600" />
+          </Button>
           {isHr && r.runStatus === 'DRAFT' && (
             <Button size="sm" variant="secondary" onClick={() => {
               setEditForm({ allowances: String(r.allowances), bonuses: String(r.bonuses), otherDeductions: String(r.otherDeductions), notes: r.notes || '' });
@@ -146,6 +154,21 @@ export function PayrollPage({ role }: { role: Role }) {
               <Button size="sm" variant="success" disabled={!currentRun || currentRun.status === 'FINALIZED'} onClick={() => void finalizeRun()}>
                 <CheckCircle2 className="h-4 w-4" />Finalize Run
               </Button>
+              {entries.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    exportRowsToCsv(
+                      `eis-bank-payout-${year}-${month}.csv`,
+                      ['Employee Code', 'Employee Name', 'Bank Account', 'TIN', 'Net Pay', 'Income Tax', 'Employee Pension', 'Employer Pension'],
+                      entries.map((e) => [e.employeeCode, e.employeeName, e.bankAccount, e.tinNumber, e.netPay, e.taxDeduction, e.employeePension, e.employerPension]),
+                    )
+                  }
+                >
+                  <Download className="h-4 w-4" />Bank &amp; Tax Export
+                </Button>
+              )}
             </>
           )
         }
@@ -211,6 +234,11 @@ export function PayrollPage({ role }: { role: Role }) {
               <div>
                 <p className="text-lg font-extrabold">{payslip.employeeName} ({payslip.employeeCode})</p>
                 <p className="text-xs text-slate-300">{payslip.jobTitle || 'Staff'} &bull; {payslip.department || 'Unassigned'}</p>
+                {(payslip.bankAccount || payslip.tinNumber) && (
+                  <p className="mt-1 text-[11px] text-blue-200">
+                    Bank: {payslip.bankAccount || '—'} &bull; TIN: {payslip.tinNumber || '—'}
+                  </p>
+                )}
               </div>
               <div className="text-right space-y-1">
                 <p className="font-mono text-xs font-bold text-blue-200">Period {payslip.year}-{String(payslip.month).padStart(2, '0')}</p>
@@ -245,6 +273,12 @@ export function PayrollPage({ role }: { role: Role }) {
             {payslip.notes && <p className="text-xs text-slate-500">Notes: {payslip.notes}</p>}
 
             <div className="no-print flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void apiDownload(`/api/payroll/payslips/${payslip.entryId}/pdf`, `payslip-${payslip.employeeCode}-${payslip.year}-${payslip.month}.pdf`)}
+              >
+                <Download className="h-4 w-4" />Download PDF
+              </Button>
               <Button variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" />Print Payslip</Button>
               <Button onClick={() => setPayslip(null)}>Close</Button>
             </div>

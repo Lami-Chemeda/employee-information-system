@@ -1,5 +1,6 @@
 package com.eims.api;
 
+import com.eims.api.dto.Dtos.PayslipView;
 import com.eims.api.entity.TaxBracket;
 import com.eims.api.service.GovernanceService.PayrollPolicy;
 import com.eims.api.service.LeaveAndAttendanceService;
@@ -101,5 +102,19 @@ class PayrollAndLeaveUnitTest {
         assertEquals(new BigDecimal("1100.00"), calc.employerPension());
         // Net = 12250 - 2787.50 - 700 - 200 = 8562.50
         assertEquals(new BigDecimal("8562.50"), calc.netPay());
+
+        byte[] pdf = PayrollService.renderPayslipPdf(new PayslipView(
+                1L, 1, 2026, 3, "FINALIZED", "EIS Corp", "ETB",
+                2, "EMP-0002", "Kene Tesfaye", "Engineer", "Engineering",
+                "CBE-1000123", "0012345",
+                calc.baseSalary(), calc.allowances(), calc.bonuses(),
+                calc.overtimeHours(), calc.overtimePay(), calc.unpaidLeaveDays(),
+                calc.unpaidLeaveDeduction(), calc.grossPay(), calc.taxDeduction(),
+                calc.employeePension(), calc.employerPension(), calc.otherDeductions(),
+                calc.netPay(), ""));
+        String pdfText = new String(pdf, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(pdfText.startsWith("%PDF-1.4"));
+        assertTrue(pdfText.contains("Official Payslip"));
+        assertTrue(pdfText.endsWith("%%EOF\n"));
     }
 }

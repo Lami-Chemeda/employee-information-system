@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, Eye, Plus, TrendingUp, UserMinus, UserPen, Trash2, Users } from 'lucide-react';
+import { Briefcase, CheckSquare, Eye, Plus, Square, TrendingUp, Upload, UserMinus, UserPen, Trash2, Users } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
-import type { DepartmentView, EmployeeView, LeaveBalanceView, Role } from '@/types/eis';
-import { api } from '@/lib/api';
+import type { DepartmentView, EmployeeView, LeaveBalanceView, OnboardingTask, Role } from '@/types/eis';
+import { api, apiUpload } from '@/lib/api';
 import { formatMoney } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -29,8 +29,9 @@ export function EmployeesPage({ role }: { role: Role }) {
   const [hrModal, setHrModal] = useState<EmployeeView | null>(null);
   const [hrForm, setHrForm] = useState({
     jobTitle: '', departmentId: '', hireDate: '', probationEndDate: '',
-    employmentStatus: 'ACTIVE', email: '', managerId: '',
+    employmentStatus: 'ACTIVE', email: '', managerId: '', bankAccount: '', tinNumber: '',
   });
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   const [salModal, setSalModal] = useState<EmployeeView | null>(null);
   const [salForm, setSalForm] = useState({
@@ -43,9 +44,11 @@ export function EmployeesPage({ role }: { role: Role }) {
   });
 
   const [viewEmp, setViewEmp] = useState<EmployeeView | null>(null);
-  const [viewTab, setViewTab] = useState<'overview' | 'salary' | 'leave'>('overview');
+  const [viewTab, setViewTab] = useState<'overview' | 'salary' | 'leave' | 'onboarding'>('overview');
   const [viewSalaryHist, setViewSalaryHist] = useState<Array<{ id: number; previousSalary: number; newSalary: number; effectiveDate: string; reason: string }>>([]);
   const [viewBalances, setViewBalances] = useState<LeaveBalanceView[]>([]);
+  const [viewOnboarding, setViewOnboarding] = useState<OnboardingTask[]>([]);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
 
   async function load() {
     setErr(null);
@@ -103,6 +106,8 @@ export function EmployeesPage({ role }: { role: Role }) {
       employmentStatus: e.employmentStatus || 'ACTIVE',
       email: e.email || '',
       managerId: e.managerId ? String(e.managerId) : '',
+      bankAccount: e.bankAccount || '',
+      tinNumber: e.tinNumber || '',
     });
     setHrModal(e);
   }
@@ -111,15 +116,18 @@ export function EmployeesPage({ role }: { role: Role }) {
     setViewEmp(e);
     setViewTab('overview');
     try {
-      const [sal, bal] = await Promise.all([
+      const [sal, bal, onb] = await Promise.all([
         api<Array<{ id: number; previousSalary: number; newSalary: number; effectiveDate: string; reason: string }>>(`/api/employees/${e.id}/salary-history`),
         api<LeaveBalanceView[]>(`/api/leave/balances?employeeId=${e.id}`),
+        api<OnboardingTask[]>(`/api/employees/${e.id}/onboarding`),
       ]);
       setViewSalaryHist(sal);
       setViewBalances(bal);
+      setViewOnboarding(onb);
     } catch {
       setViewSalaryHist([]);
       setViewBalances([]);
+      setViewOnboarding([]);
     }
   }
 
@@ -163,6 +171,8 @@ export function EmployeesPage({ role }: { role: Role }) {
           employmentStatus: hrForm.employmentStatus,
           email: hrForm.email,
           managerId: hrForm.managerId ? Number(hrForm.managerId) : null,
+          bankAccount: hrForm.bankAccount,
+          tinNumber: hrForm.tinNumber,
         }),
       });
       setMsg('HR profile assignment updated.');
@@ -362,6 +372,33 @@ export function EmployeesPage({ role }: { role: Role }) {
             <Field label="Emergency Contact Name"><Input value={empForm.emergencyContactName} onChange={(e) => setEmpForm({ ...empForm, emergencyContactName: e.target.value })} /></Field>
             <Field label="Emergency Contact Phone"><Input value={empForm.emergencyContactPhone} onChange={(e) => setEmpForm({ ...empForm, emergencyContactPhone: e.target.value })} /></Field>
           </div>
+          <Field label="Employee Photo" hint="Upload JPG/PNG/WebP portrait or enter path">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <Upload className="h-3.5 w-3.5 text-indigo-600" />
+                {photoUploading ? 'Uploading...' : 'Upload Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setPhotoUploading(true);
+                    try {
+                      const up = await apiUpload('photos', file);
+                      setEmpForm((prev) => ({ ...prev, photoPath: up.url }));
+                    } catch (ex) {
+                      setErr(ex instanceof Error ? ex.message : 'Photo upload failed');
+                    } finally {
+                      setPhotoUploading(false);
+                    }
+                  }}
+                />
+              </label>
+              <Input className="flex-1 min-w-[200px]" placeholder="/api/files/view/photos/..." value={empForm.photoPath} onChange={(e) => setEmpForm({ ...empForm, photoPath: e.target.value })} />
+            </div>
+          </Field>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setEmpModal(null)}>Cancel</Button>
             <Button type="submit">Save Employee</Button>
@@ -388,6 +425,8 @@ export function EmployeesPage({ role }: { role: Role }) {
             </Field>
             <Field label="Hire Date"><Input type="date" value={hrForm.hireDate} onChange={(e) => setHrForm({ ...hrForm, hireDate: e.target.value })} /></Field>
             <Field label="Probation End Date"><Input type="date" value={hrForm.probationEndDate} onChange={(e) => setHrForm({ ...hrForm, probationEndDate: e.target.value })} /></Field>
+            <Field label="Bank Account Number"><Input placeholder="e.g. CBE 1000..." value={hrForm.bankAccount} onChange={(e) => setHrForm({ ...hrForm, bankAccount: e.target.value })} /></Field>
+            <Field label="TIN (Taxpayer ID)"><Input placeholder="e.g. 0012345678" value={hrForm.tinNumber} onChange={(e) => setHrForm({ ...hrForm, tinNumber: e.target.value })} /></Field>
           </div>
           <Field label="Employment Status">
             <Select value={hrForm.employmentStatus} onChange={(e) => setHrForm({ ...hrForm, employmentStatus: e.target.value })}>
@@ -431,10 +470,10 @@ export function EmployeesPage({ role }: { role: Role }) {
       <Modal open={viewEmp !== null} onClose={() => setViewEmp(null)} title={viewEmp ? `${viewEmp.fullName} (${viewEmp.employeeCode})` : ''}>
         {viewEmp && (
           <div className="space-y-4">
-            <div className="flex gap-2 border-b border-slate-200 pb-3">
-              {(['overview', 'salary', 'leave'] as const).map((t) => (
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+              {(['overview', 'salary', 'leave', 'onboarding'] as const).map((t) => (
                 <Button key={t} size="sm" variant={viewTab === t ? 'primary' : 'secondary'} onClick={() => setViewTab(t)}>
-                  {t === 'overview' ? 'Details' : t === 'salary' ? 'Salary History' : 'Leave Balances'}
+                  {t === 'overview' ? 'Details' : t === 'salary' ? 'Salary History' : t === 'leave' ? 'Leave Balances' : `Onboarding (${viewOnboarding.filter((x) => x.completed).length}/${viewOnboarding.length})`}
                 </Button>
               ))}
             </div>
@@ -444,6 +483,7 @@ export function EmployeesPage({ role }: { role: Role }) {
                 <div><dt className="text-xs text-slate-500">Email / Phone</dt><dd className="font-semibold">{viewEmp.email || '—'} • {viewEmp.phone}</dd></div>
                 <div><dt className="text-xs text-slate-500">Location</dt><dd className="font-semibold">{viewEmp.city} {viewEmp.address}</dd></div>
                 <div><dt className="text-xs text-slate-500">Manager</dt><dd className="font-semibold">{viewEmp.managerName || '—'}</dd></div>
+                <div><dt className="text-xs text-slate-500">Bank Account / TIN</dt><dd className="font-semibold">{viewEmp.bankAccount || '—'} • TIN: {viewEmp.tinNumber || '—'}</dd></div>
                 <div><dt className="text-xs text-slate-500">Hire / Probation</dt><dd className="font-semibold">{viewEmp.hireDate || '—'} / {viewEmp.probationEndDate || '—'}</dd></div>
                 <div><dt className="text-xs text-slate-500">Emergency Contact</dt><dd className="font-semibold">{viewEmp.emergencyContactName || '—'} ({viewEmp.emergencyContactPhone || '—'})</dd></div>
               </dl>
@@ -466,6 +506,62 @@ export function EmployeesPage({ role }: { role: Role }) {
                     <p className="mt-1 text-xs text-slate-500">Quota {b.annualQuota} • Used {b.usedDays} • Pending {b.pendingDays}</p>
                   </div>
                 ))}
+              </div>
+            )}
+            {viewTab === 'onboarding' && (
+              <div className="space-y-3 text-sm">
+                {canEdit && (
+                  <form
+                    className="flex gap-2"
+                    onSubmit={async (ev) => {
+                      ev.preventDefault();
+                      if (!newTaskTitle.trim()) return;
+                      const created = await api<OnboardingTask>(`/api/employees/${viewEmp.id}/onboarding`, {
+                        method: 'POST',
+                        body: JSON.stringify({ title: newTaskTitle, category: 'HR', dueDate: null }),
+                      });
+                      setViewOnboarding((prev) => [...prev, created]);
+                      setNewTaskTitle('');
+                    }}
+                  >
+                    <Input placeholder="Add onboarding task..." value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} />
+                    <Button type="submit" size="sm">Add</Button>
+                  </form>
+                )}
+                {viewOnboarding.length === 0 ? (
+                  <p className="text-slate-500">No onboarding tasks assigned.</p>
+                ) : (
+                  viewOnboarding.map((t) => (
+                    <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+                      <button
+                        type="button"
+                        className="flex items-center gap-2.5 text-left"
+                        onClick={async () => {
+                          const upd = await api<OnboardingTask>(`/api/onboarding/${t.id}/toggle`, { method: 'PATCH' });
+                          setViewOnboarding((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                        }}
+                      >
+                        {t.completed ? <CheckSquare className="h-4 w-4 text-emerald-600" /> : <Square className="h-4 w-4 text-slate-400" />}
+                        <span className={t.completed ? 'line-through text-slate-400' : 'font-semibold text-slate-800'}>{t.title}</span>
+                      </button>
+                      <div className="flex items-center gap-2">
+                        <Badge tone="purple">{t.category}</Badge>
+                        {canEdit && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                              await api(`/api/onboarding/${t.id}`, { method: 'DELETE' });
+                              setViewOnboarding((prev) => prev.filter((x) => x.id !== t.id));
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>

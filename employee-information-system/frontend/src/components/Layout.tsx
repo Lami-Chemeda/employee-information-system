@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Network,
   Settings,
   ShieldCheck,
   UserCheck,
@@ -42,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
 
   { key: 'employees', label: 'Employees', icon: Users, roles: ['MANAGER', 'HR', 'ADMIN'], group: 'Workforce' },
   { key: 'departments', label: 'Departments', icon: Building2, roles: ['STAFF', 'MANAGER', 'HR', 'ADMIN'], group: 'Workforce' },
+  { key: 'org-chart', label: 'Org Chart', icon: Network, roles: ['STAFF', 'MANAGER', 'HR', 'ADMIN'], group: 'Workforce' },
 
   { key: 'attendance', label: 'Attendance & Shifts', icon: CalendarClock, roles: ['STAFF', 'MANAGER', 'HR', 'ADMIN'], group: 'Operations' },
   { key: 'leave', label: 'Leave & Holidays', icon: CalendarDays, roles: ['STAFF', 'MANAGER', 'HR', 'ADMIN'], group: 'Operations' },
