@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, CalendarPlus, Check, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Check, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { AuthSession, Holiday, LeaveBalanceView, LeavePolicy } from '@/types/eis';
-import { api } from '@/lib/api';
+import { api, apiUpload } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
@@ -35,6 +35,7 @@ export function LeavePage({ session }: { session: AuthSession }) {
 
   const [reqModal, setReqModal] = useState(false);
   const [reqForm, setReqForm] = useState({ startDate: '', endDate: '', leaveType: 'ANNUAL', reason: '', attachmentPath: '' });
+  const [uploading, setUploading] = useState(false);
   const [holModal, setHolModal] = useState(false);
   const [holForm, setHolForm] = useState({ holidayDate: '', name: '' });
   const [msg, setMsg] = useState<string | null>(null);
@@ -237,8 +238,36 @@ export function LeavePage({ session }: { session: AuthSession }) {
             <Field label="Start Date"><Input type="date" required value={reqForm.startDate} onChange={(e) => setReqForm({ ...reqForm, startDate: e.target.value })} /></Field>
             <Field label="End Date"><Input type="date" required value={reqForm.endDate} onChange={(e) => setReqForm({ ...reqForm, endDate: e.target.value })} /></Field>
           </div>
-          <Field label="Supporting Document Path / URL" hint="Required by policies like Maternity/Sick Leave when configured">
-            <Input value={reqForm.attachmentPath} onChange={(e) => setReqForm({ ...reqForm, attachmentPath: e.target.value })} />
+          <Field label="Supporting Document" hint="Upload a PDF/image or paste a reference URL">
+            <div className="space-y-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <Upload className="h-3.5 w-3.5 text-indigo-600" />
+                {uploading ? 'Uploading...' : 'Choose File to Upload'}
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploading(true);
+                    try {
+                      const up = await apiUpload('leave', file);
+                      setReqForm((prev) => ({ ...prev, attachmentPath: up.url }));
+                    } catch (ex) {
+                      setErr(ex instanceof Error ? ex.message : 'Upload failed');
+                    } finally {
+                      setUploading(false);
+                    }
+                  }}
+                />
+              </label>
+              <Input
+                placeholder="Uploaded path will appear here..."
+                value={reqForm.attachmentPath}
+                onChange={(e) => setReqForm({ ...reqForm, attachmentPath: e.target.value })}
+              />
+            </div>
           </Field>
           <Field label="Reason"><Textarea required value={reqForm.reason} onChange={(e) => setReqForm({ ...reqForm, reason: e.target.value })} /></Field>
           <div className="flex justify-end gap-2 pt-2">

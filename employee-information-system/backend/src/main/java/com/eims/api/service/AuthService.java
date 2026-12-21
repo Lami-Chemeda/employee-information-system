@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final GovernanceService governance;
+    private final EmailNotificationService emailService;
+    private final boolean allowInlineResetCode;
 
     public AuthService(
             HrUserRepository userRepo,
@@ -58,7 +61,9 @@ public class AuthService {
             HrProfileRepository profileRepo,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            GovernanceService governance) {
+            GovernanceService governance,
+            EmailNotificationService emailService,
+            @Value("${eis.security.allow-inline-reset-code:true}") boolean allowInlineResetCode) {
         this.userRepo = userRepo;
         this.requestRepo = requestRepo;
         this.passwordResetRepo = passwordResetRepo;
@@ -67,6 +72,8 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.governance = governance;
+        this.emailService = emailService;
+        this.allowInlineResetCode = allowInlineResetCode;
     }
 
     @Transactional
@@ -219,7 +226,7 @@ public class AuthService {
     }
 
     @Transactional
-    public PasswordResetRequest requestPasswordReset(ForgotPasswordRequest req) {
+    public Map<String, Object> requestPasswordReset(ForgotPasswordRequest req) {
         String username = req.username().trim();
         String contact = req.contactInfo().trim();
         HrUser user = userRepo.findById(username)
@@ -227,6 +234,7 @@ public class AuthService {
         if (!user.isActive()) {
             throw new IllegalArgumentException("Account is inactive. Contact an administrator.");
         }
+        String targetEmail = contact.contains("@") ? contact : "";
         if (user.getEmployeeId() != null) {
             Employee emp = employeeRepo.findById(user.getEmployeeId()).orElse(null);
             HrProfile profile = profileRepo.findById(user.getEmployeeId()).orElse(null);
@@ -238,21 +246,53 @@ public class AuthService {
             if (hasContact && !matches) {
                 throw new IllegalArgumentException("Email or phone does not match our employee records.");
             }
+            if (!email.isEmpty()) {
+                targetEmail = email;
+            }
         }
-        if (passwordResetRepo.existsByUsernameAndStatus(username, "PENDING")) {
-            throw new IllegalArgumentException("A pending password reset request already exists for this username.");
+        for (PasswordResetRequest old : passwordResetRepo.findByUsernameAndStatusIn(
+                username, List.of("PENDING", "APPROVED"))) {
+            old.setStatus("SUPERSEDED");
+            old.setTokenHash("");
+            passwordResetRepo.save(old);
         }
+
+        String otp = String.format("%06d", RANDOM.nextInt(1_000_000));
+        Instant expiresAt = Instant.now().plusSeconds(15L * 60L);
+
         PasswordResetRequest entity = new PasswordResetRequest();
         entity.setUsername(username);
         entity.setContactInfo(contact);
         entity.setReason(req.reason() == null ? "" : req.reason().trim());
-        entity.setStatus("PENDING");
+        entity.setStatus("APPROVED");
+        entity.setTokenHash(passwordEncoder.encode(otp));
+        entity.setExpiresAt(expiresAt);
+        entity.setReviewedBy("SYSTEM_OTP");
+        entity.setReviewedAt(Instant.now());
         PasswordResetRequest saved = passwordResetRepo.save(entity);
-        governance.notifyRole("ADMIN", "ACTION", "Password reset requested",
-                username + " requested a password reset verification code (" + contact + ").",
+
+        boolean emailed = emailService != null && emailService.sendResetCode(targetEmail, username, otp);
+        governance.notifyRole("ADMIN", "INFO", "Password reset code issued",
+                username + " generated a self-service 6-digit password reset code (" + contact + ").",
                 "account-requests");
-        governance.audit(username, "PASSWORD_RESET_REQUESTED", "SECURITY", username, "SUCCESS", contact);
-        return saved;
+        governance.audit(username, "PASSWORD_RESET_OTP_ISSUED", "SECURITY", username, "SUCCESS",
+                emailed ? "EMAIL:" + targetEmail : "INLINE_OTP:" + contact);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", saved.getId());
+        out.put("username", saved.getUsername());
+        out.put("status", saved.getStatus());
+        out.put("expiresAt", expiresAt);
+        out.put("deliveryChannel", emailed ? "EMAIL" : "ON_SCREEN");
+        if (emailed) {
+            out.put("message", "A 6-digit verification code was sent to your registered email (" + targetEmail + "). Enter it below to set your new password.");
+        } else {
+            out.put("message", "Verification code generated. Use the 6-digit random code below to set your new password.");
+            if (allowInlineResetCode) {
+                out.put("verificationCode", otp);
+            }
+        }
+        return out;
     }
 
     public List<PasswordResetRequest> listPasswordResets(String status) {
@@ -269,11 +309,7 @@ public class AuthService {
         if (!"PENDING".equals(req.getStatus())) {
             throw new IllegalArgumentException("Only PENDING reset requests can be approved.");
         }
-        StringBuilder code = new StringBuilder(8);
-        for (int i = 0; i < 8; i++) {
-            code.append(RESET_ALPHABET.charAt(RANDOM.nextInt(RESET_ALPHABET.length())));
-        }
-        String rawCode = code.toString();
+        String rawCode = String.format("%06d", RANDOM.nextInt(1_000_000));
         Instant expiresAt = Instant.now().plusSeconds(30L * 60L);
 
         req.setStatus("APPROVED");

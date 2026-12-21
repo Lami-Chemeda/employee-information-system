@@ -51,6 +51,29 @@ export interface EmployeeView {
   email: string;
   managerId: number | null;
   managerName: string;
+  bankAccount: string;
+  tinNumber: string;
+}
+
+export interface OnboardingTask {
+  id: number;
+  employeeId: number;
+  title: string;
+  category: string;
+  completed: boolean;
+  dueDate: string | null;
+  completedBy: string | null;
+  completedAt: string | null;
+}
+
+export interface OrgChartNode {
+  id: number;
+  employeeCode: string;
+  fullName: string;
+  jobTitle: string;
+  departmentName: string;
+  managerId: number | null;
+  employmentStatus: string;
 }
 
 export interface DepartmentView {
@@ -116,6 +139,8 @@ export interface PayslipView {
   employeeName: string;
   jobTitle: string;
   department: string;
+  bankAccount: string;
+  tinNumber: string;
   baseSalary: number;
   allowances: number;
   bonuses: number;
@@ -220,6 +245,7 @@ export type NavKey =
   | 'profile'
   | 'employees'
   | 'departments'
+  | 'org-chart'
   | 'attendance'
   | 'leave'
   | 'payroll'

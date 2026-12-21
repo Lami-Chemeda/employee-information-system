@@ -13,11 +13,14 @@ import com.eims.api.entity.PasswordResetRequest;
 import com.eims.api.repository.*;
 import com.eims.api.security.JwtService;
 import com.eims.api.service.AuthService;
+import com.eims.api.service.EmailNotificationService;
 import com.eims.api.service.EmployeeAndDeptService;
 import com.eims.api.service.GovernanceService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -39,6 +42,7 @@ class ServiceMockitoTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtService jwtService;
     @Mock private GovernanceService governance;
+    @Mock private EmailNotificationService emailService;
 
     @Mock private HrProfileRepository profileRepo;
     @Mock private DepartmentRepository deptRepo;
@@ -48,9 +52,17 @@ class ServiceMockitoTest {
     @Mock private PayrollEntryRepository payrollEntryRepo;
     @Mock private PerformanceReviewRepository reviewRepo;
     @Mock private EmployeeDocumentRepository docRepo;
+    @Mock private OnboardingTaskRepository onboardingRepo;
 
-    @InjectMocks private AuthService authService;
+    private AuthService authService;
     @InjectMocks private EmployeeAndDeptService orgService;
+
+    @BeforeEach
+    void initAuth() {
+        authService = new AuthService(
+                userRepo, requestRepo, passwordResetRepo, empRepo, profileRepo,
+                passwordEncoder, jwtService, governance, emailService, true);
+    }
 
     @Test
     void pendingAccountCannotLoginUntilAdminApproves() {
@@ -122,7 +134,7 @@ class ServiceMockitoTest {
     }
 
     @Test
-    void forgotAndResetPasswordFlowVerifiesContactAndOneTimeCode() {
+    void forgotAndResetPasswordFlowIssuesSixDigitRandomOtpAndResetsPassword() {
         HrUser user = new HrUser();
         user.setUsername("abebe");
         user.setEmployeeId(3);
@@ -133,29 +145,34 @@ class ServiceMockitoTest {
         when(userRepo.findById("abebe")).thenReturn(Optional.of(user));
         when(empRepo.findById(3)).thenReturn(Optional.of(emp));
         when(profileRepo.findById(3)).thenReturn(Optional.empty());
-        when(passwordResetRepo.existsByUsernameAndStatus("abebe", "PENDING")).thenReturn(false);
+        when(passwordResetRepo.findByUsernameAndStatusIn(eq("abebe"), any())).thenReturn(List.of());
+        when(passwordEncoder.encode(anyString())).thenReturn("$2a$codehash");
         when(passwordResetRepo.save(any(PasswordResetRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThrows(IllegalArgumentException.class, () ->
                 authService.requestPasswordReset(new ForgotPasswordRequest("abebe", "wrong@eis.local", "Lost")));
 
-        PasswordResetRequest resetReq = authService.requestPasswordReset(
+        var issued = authService.requestPasswordReset(
                 new ForgotPasswordRequest("abebe", "+251911000111", "Forgot"));
-        assertEquals("PENDING", resetReq.getStatus());
+        String code = (String) issued.get("verificationCode");
+        assertNotNull(code);
+        assertEquals(6, code.length());
+        assertTrue(code.matches("^[0-9]{6}$"));
+        assertEquals("APPROVED", issued.get("status"));
 
-        when(passwordResetRepo.findById(11L)).thenReturn(Optional.of(resetReq));
-        when(passwordEncoder.encode(anyString())).thenReturn("$2a$codehash");
-        var approved = authService.approvePasswordReset("lami", 11L);
-        String code = (String) approved.get("resetCode");
-        assertEquals(8, code.length());
+        PasswordResetRequest savedReq = new PasswordResetRequest();
+        savedReq.setUsername("abebe");
+        savedReq.setStatus("APPROVED");
+        savedReq.setTokenHash("$2a$codehash");
+        savedReq.setExpiresAt(java.time.Instant.now().plusSeconds(600));
 
         when(passwordResetRepo.findTopByUsernameAndStatusOrderByIdDesc("abebe", "APPROVED"))
-                .thenReturn(Optional.of(resetReq));
+                .thenReturn(Optional.of(savedReq));
         when(passwordEncoder.matches(eq(code), eq("$2a$codehash"))).thenReturn(true);
         when(passwordEncoder.encode("NewStrong1!")).thenReturn("$2a$newpwd");
 
         authService.completePasswordReset(new CompleteResetPasswordRequest("abebe", code, "NewStrong1!"));
-        assertEquals("COMPLETED", resetReq.getStatus());
+        assertEquals("COMPLETED", savedReq.getStatus());
         assertEquals("$2a$newpwd", user.getPasswordHash());
     }
 }

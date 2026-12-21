@@ -18,8 +18,10 @@ import com.eims.api.repository.PayrollEntryRepository;
 import com.eims.api.repository.PayrollRunRepository;
 import com.eims.api.repository.SalaryHistoryRepository;
 import com.eims.api.service.GovernanceService.PayrollPolicy;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -317,10 +319,133 @@ public class PayrollService {
                 emp == null ? "" : emp.fullName(),
                 prof == null ? "" : prof.getJobTitle(),
                 deptName,
+                prof == null ? "" : prof.getBankAccount(),
+                prof == null ? "" : prof.getTinNumber(),
                 pe.getBaseSalary(), pe.getAllowances(), pe.getBonuses(),
                 pe.getOvertimeHours(), pe.getOvertimePay(), pe.getUnpaidLeaveDays(),
                 pe.getUnpaidLeaveDeduction(), pe.getGrossPay(), pe.getTaxDeduction(),
                 pe.getEmployeePension(), pe.getEmployerPension(), pe.getOtherDeductions(),
                 pe.getNetPay(), pe.getNotes());
+    }
+
+    public byte[] generatePayslipPdf(String role, Integer actorEmpId, Long entryId) {
+        PayslipView p = getPayslip(role, actorEmpId, entryId);
+        return renderPayslipPdf(p);
+    }
+
+    public static byte[] renderPayslipPdf(PayslipView p) {
+        StringBuilder stream = new StringBuilder();
+        // Navy header banner
+        stream.append("0.06 0.12 0.30 rg 36 752 523 54 re f\n");
+        stream.append("BT /F2 15 Tf 1 1 1 rg 50 782 Td (").append(pdfEsc(p.organizationName() + " - Official Payslip")).append(") Tj ET\n");
+        stream.append("BT /F1 10 Tf 0.80 0.88 1.00 rg 50 765 Td (")
+                .append(pdfEsc(String.format("Pay Period: %04d-%02d   |   Status: %s", p.year(), p.month(), p.runStatus())))
+                .append(") Tj ET\n");
+
+        // Employee details box
+        stream.append("0.97 0.98 0.99 rg 36 668 523 72 re f\n");
+        stream.append("0.85 0.88 0.92 RG 36 668 523 72 re S\n");
+        pdfText(stream, true, 10, 50, 720, "Employee: " + p.employeeName() + " (" + p.employeeCode() + ")");
+        pdfText(stream, false, 10, 50, 702, "Department / Title: "
+                + (p.department().isBlank() ? "Unassigned" : p.department())
+                + " - " + (p.jobTitle().isBlank() ? "Staff" : p.jobTitle()));
+        pdfText(stream, false, 10, 50, 684, "Bank Account: "
+                + (p.bankAccount().isBlank() ? "-" : p.bankAccount())
+                + "   |   TIN: " + (p.tinNumber().isBlank() ? "-" : p.tinNumber()));
+
+        // Breakdown rows
+        pdfText(stream, true, 11, 40, 640, "Earnings & Deductions Breakdown (" + p.currencySymbol() + ")");
+        int y = 616;
+        String[][] rows = {
+                {"Base Salary", money(p.currencySymbol(), p.baseSalary())},
+                {"Allowances", money(p.currencySymbol(), p.allowances())},
+                {"Bonuses", money(p.currencySymbol(), p.bonuses())},
+                {"Overtime Pay (" + p.overtimeHours() + " hrs)", money(p.currencySymbol(), p.overtimePay())},
+                {"Unpaid Leave Deduction (" + p.unpaidLeaveDays() + " days)", "-" + money(p.currencySymbol(), p.unpaidLeaveDeduction())},
+                {"Gross Taxable Pay", money(p.currencySymbol(), p.grossPay())},
+                {"Ethiopian Income Tax", "-" + money(p.currencySymbol(), p.taxDeduction())},
+                {"Employee Pension (7%)", "-" + money(p.currencySymbol(), p.employeePension())},
+                {"Other Deductions", "-" + money(p.currencySymbol(), p.otherDeductions())},
+                {"Employer Pension Contribution (Info)", money(p.currencySymbol(), p.employerPension())}
+        };
+        for (int i = 0; i < rows.length; i++) {
+            boolean boldRow = i == 5;
+            stream.append("0.89 0.91 0.94 RG 40 ").append(y - 6).append(" m 555 ").append(y - 6).append(" l S\n");
+            pdfText(stream, boldRow, 10, 46, y, rows[i][0]);
+            pdfText(stream, boldRow, 10, 430, y, rows[i][1]);
+            y -= 26;
+        }
+
+        // Net Take-Home Pay summary box
+        int boxY = y - 18;
+        stream.append("0.92 0.99 0.95 rg 36 ").append(boxY).append(" 523 36 re f\n");
+        stream.append("0.10 0.55 0.35 RG 36 ").append(boxY).append(" 523 36 re S\n");
+        stream.append("BT /F2 12 Tf 0.04 0.38 0.22 rg 48 ").append(boxY + 13).append(" Td (Net Take-Home Pay) Tj ET\n");
+        stream.append("BT /F2 12 Tf 0.04 0.38 0.22 rg 430 ").append(boxY + 13).append(" Td (")
+                .append(pdfEsc(money(p.currencySymbol(), p.netPay()))).append(") Tj ET\n");
+
+        if (p.notes() != null && !p.notes().isBlank()) {
+            pdfText(stream, false, 9, 40, boxY - 22, "Notes: " + p.notes());
+        }
+
+        return buildSinglePagePdf(stream.toString());
+    }
+
+    private static void pdfText(StringBuilder sb, boolean bold, int size, int x, int y, String text) {
+        sb.append("BT ").append(bold ? "/F2 " : "/F1 ").append(size)
+                .append(" Tf 0.06 0.09 0.16 rg ").append(x).append(' ').append(y)
+                .append(" Td (").append(pdfEsc(text)).append(") Tj ET\n");
+    }
+
+    private static String pdfEsc(String raw) {
+        if (raw == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c < 32 || c > 126) c = ' ';
+            if (c == '\\' || c == '(' || c == ')') out.append('\\');
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    private static byte[] buildSinglePagePdf(String contentStream) {
+        byte[] streamBytes = contentStream.getBytes(StandardCharsets.ISO_8859_1);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        List<Integer> offsets = new java.util.ArrayList<>();
+
+        writeAscii(out, "%PDF-1.4\n");
+        String[] objects = {
+                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+                "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+                "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n",
+                "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+                "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n"
+        };
+        for (String obj : objects) {
+            offsets.add(out.size());
+            writeAscii(out, obj);
+        }
+        offsets.add(out.size());
+        writeAscii(out, "6 0 obj\n<< /Length " + streamBytes.length + " >>\nstream\n");
+        out.writeBytes(streamBytes);
+        writeAscii(out, "\nendstream\nendobj\n");
+
+        int xrefOffset = out.size();
+        writeAscii(out, "xref\n0 " + (offsets.size() + 1) + "\n0000000000 65535 f \n");
+        for (Integer off : offsets) {
+            writeAscii(out, String.format("%010d 00000 n \n", off));
+        }
+        writeAscii(out, "trailer\n<< /Size " + (offsets.size() + 1) + " /Root 1 0 R >>\nstartxref\n"
+                + xrefOffset + "\n%%EOF\n");
+        return out.toByteArray();
+    }
+
+    private static void writeAscii(ByteArrayOutputStream out, String s) {
+        out.writeBytes(s.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    private static String money(String cur, BigDecimal amt) {
+        return cur + " " + String.format("%,.2f", amt == null ? BigDecimal.ZERO : amt);
     }
 }

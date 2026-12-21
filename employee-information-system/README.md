@@ -18,13 +18,13 @@ Modern full-stack web-based HR, Workforce, Leave, Attendance & Ethiopian Payroll
 
 ## Implemented Modules
 
-- **Authentication & Self-Registration Approval**: JWT sign-in (`STAFF`, `MANAGER`, `HR`, `ADMIN`), **Create Account** self-registration workflow held as `PENDING` until Administrator verification, employee record linking, and forced/voluntary password rotation (`BCrypt` + legacy PBKDF2 auto-upgrade).
+- **Authentication & Self-Service Password Recovery**: JWT sign-in (`STAFF`, `MANAGER`, `HR`, `ADMIN`), **Create Account** self-registration workflow held as `PENDING` until Administrator verification, **Forgot Password** instant 6-digit random numeric verification code (sent via SMTP when `EIS_MAIL_HOST` is configured, or shown on-screen in local dev mode), employee record linking, and forced/voluntary password rotation (`BCrypt` + legacy PBKDF2 auto-upgrade).
 - **Role-Scoped Dashboard & Analytics**: Live KPI cards, department filter, Recharts workforce/leave breakdown chart, and Action Inbox alerts.
-- **Employees & Departments**: Employee directory, offboarding workflow (preserving historical payroll/leave/reviews), safe delete guards, HR job/department/manager assignment, salary revision history, and department budget tracking.
+- **Employees, Org Chart, Onboarding & Departments**: Employee directory with photo uploads, HR job/department/manager/Bank/TIN assignment, interactive **Org Chart**, interactive **Onboarding Checklists**, salary revision history, offboarding workflow, and department budget tracking.
 - **Attendance & Shifts**: Daily check-in/check-out, configurable work shift policy, automatic lateness/break/overtime calculation, missed-checkout flagging, and HR manual time correction.
-- **Leave & Holidays**: Dynamic leave balance ledger, 2-stage Manager &rarr; HR approval pipeline, leave policy management, and public holiday calendar.
-- **Payroll & Payslips**: Configurable Ethiopian progressive income tax brackets, overtime multiplier, unpaid leave deduction, 7% / 11% pension calculation, draft adjustments, run finalization, and printable payslips.
-- **Reviews, Documents & Governance**: 5-criteria performance reviews with employee acknowledgment, document vault with expiry tracking, in-app notifications, announcements, system settings, and paginated audit logs.
+- **Leave & Holidays**: Dynamic leave balance ledger, uploaded leave attachments, 2-stage Manager &rarr; HR approval pipeline, leave policy management, and public holiday calendar.
+- **Payroll, Official PDF Payslips & Bank Export**: Configurable Ethiopian progressive income tax brackets, overtime multiplier, unpaid leave deduction, 7% / 11% pension calculation, draft adjustments, run finalization, downloadable **PDF Payslips**, and **Bank & Tax Export** CSV.
+- **Reviews, Document Vault & Governance**: 5-criteria performance reviews with employee acknowledgment, real document file upload & secure download with expiry tracking, in-app notifications, announcements, system settings, paginated audit logs, and Docker deployment (`docker-compose.yml`).
 
 ---
 

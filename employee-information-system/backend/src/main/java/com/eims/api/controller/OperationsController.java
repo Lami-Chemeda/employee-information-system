@@ -10,6 +10,9 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -206,5 +209,14 @@ public class OperationsController {
     @GetMapping("/payroll/payslips/{entryId}")
     public PayslipView payslip(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long entryId) {
         return payrollService.getPayslip(principal.role(), principal.employeeId(), entryId);
+    }
+
+    @GetMapping("/payroll/payslips/{entryId}/pdf")
+    public ResponseEntity<byte[]> payslipPdf(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long entryId) {
+        byte[] pdf = payrollService.generatePayslipPdf(principal.role(), principal.employeeId(), entryId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"payslip-" + entryId + ".pdf\"")
+                .body(pdf);
     }
 }

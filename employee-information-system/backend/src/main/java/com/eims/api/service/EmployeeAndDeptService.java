@@ -5,11 +5,13 @@ import com.eims.api.dto.Dtos.DepartmentView;
 import com.eims.api.dto.Dtos.EmployeeRequest;
 import com.eims.api.dto.Dtos.EmployeeView;
 import com.eims.api.dto.Dtos.OffboardRequest;
+import com.eims.api.dto.Dtos.OnboardingTaskRequest;
 import com.eims.api.dto.Dtos.ProfileRequest;
 import com.eims.api.dto.Dtos.SalaryRevisionRequest;
 import com.eims.api.entity.Department;
 import com.eims.api.entity.Employee;
 import com.eims.api.entity.HrProfile;
+import com.eims.api.entity.OnboardingTask;
 import com.eims.api.entity.SalaryHistory;
 import com.eims.api.repository.AttendanceRepository;
 import com.eims.api.repository.DepartmentRepository;
@@ -18,6 +20,7 @@ import com.eims.api.repository.EmployeeRepository;
 import com.eims.api.repository.HrProfileRepository;
 import com.eims.api.repository.HrUserRepository;
 import com.eims.api.repository.LeaveRequestRepository;
+import com.eims.api.repository.OnboardingTaskRepository;
 import com.eims.api.repository.PayrollEntryRepository;
 import com.eims.api.repository.PerformanceReviewRepository;
 import com.eims.api.repository.SalaryHistoryRepository;
@@ -48,6 +51,7 @@ public class EmployeeAndDeptService {
     private final PayrollEntryRepository payrollEntryRepo;
     private final PerformanceReviewRepository reviewRepo;
     private final EmployeeDocumentRepository docRepo;
+    private final OnboardingTaskRepository onboardingRepo;
     private final GovernanceService governance;
 
     public EmployeeAndDeptService(
@@ -55,7 +59,8 @@ public class EmployeeAndDeptService {
             HrUserRepository userRepo, SalaryHistoryRepository salaryHistoryRepo,
             AttendanceRepository attendanceRepo, LeaveRequestRepository leaveRepo,
             PayrollEntryRepository payrollEntryRepo, PerformanceReviewRepository reviewRepo,
-            EmployeeDocumentRepository docRepo, GovernanceService governance) {
+            EmployeeDocumentRepository docRepo, OnboardingTaskRepository onboardingRepo,
+            GovernanceService governance) {
         this.empRepo = empRepo;
         this.profileRepo = profileRepo;
         this.deptRepo = deptRepo;
@@ -66,6 +71,7 @@ public class EmployeeAndDeptService {
         this.payrollEntryRepo = payrollEntryRepo;
         this.reviewRepo = reviewRepo;
         this.docRepo = docRepo;
+        this.onboardingRepo = onboardingRepo;
         this.governance = governance;
     }
 
@@ -129,6 +135,9 @@ public class EmployeeAndDeptService {
             recordSalaryHistory(saved.getId(), prevSalary, saved.getSalary(),
                     LocalDate.now(), "Employee record salary update", actor);
         }
+        if (id == null) {
+            seedDefaultOnboarding(saved.getId());
+        }
         governance.audit(actor, id == null ? "EMPLOYEE_CREATED" : "EMPLOYEE_UPDATED", "EMPLOYEES",
                 "employee:" + saved.getId(), "SUCCESS", saved.fullName());
         return getEmployee(saved.getId());
@@ -175,6 +184,8 @@ public class EmployeeAndDeptService {
         p.setEmploymentStatus(status);
         p.setEmail(req.email() == null ? "" : req.email().trim());
         p.setManagerId(req.managerId());
+        p.setBankAccount(req.bankAccount() == null ? "" : req.bankAccount().trim());
+        p.setTinNumber(req.tinNumber() == null ? "" : req.tinNumber().trim());
         profileRepo.save(p);
         governance.audit(actor, "PROFILE_UPDATED", "EMPLOYEES", "employee:" + employeeId,
                 "SUCCESS", p.getJobTitle() + " / " + deptName + " / " + status);
@@ -315,6 +326,90 @@ public class EmployeeAndDeptService {
         governance.audit(actor, "DEPARTMENT_DELETED", "DEPARTMENTS", "department:" + departmentId, "SUCCESS", d.getName());
     }
 
+    public List<Map<String, Object>> listOrgChart() {
+        List<Employee> active = empRepo.findByDeletedAtIsNullOrderByIdAsc();
+        Map<Integer, HrProfile> profiles = profileRepo.findAll().stream()
+                .collect(Collectors.toMap(HrProfile::getEmployeeId, p -> p));
+        Map<Integer, Department> depts = deptRepo.findAll().stream()
+                .collect(Collectors.toMap(Department::getId, d -> d));
+        return active.stream().map(e -> {
+            HrProfile p = profiles.get(e.getId());
+            String deptName = p == null ? "" : (p.getDepartmentId() != null && depts.containsKey(p.getDepartmentId())
+                    ? depts.get(p.getDepartmentId()).getName() : p.getDepartment());
+            Map<String, Object> node = new java.util.LinkedHashMap<>();
+            node.put("id", e.getId());
+            node.put("employeeCode", e.getEmployeeCode() != null ? e.getEmployeeCode() : String.format("EMP-%04d", e.getId()));
+            node.put("fullName", e.fullName());
+            node.put("jobTitle", p == null ? "" : p.getJobTitle());
+            node.put("departmentName", deptName);
+            node.put("managerId", p == null ? null : p.getManagerId());
+            node.put("employmentStatus", p == null ? "ACTIVE" : p.getEmploymentStatus());
+            return node;
+        }).toList();
+    }
+
+    public List<OnboardingTask> listOnboarding(Integer employeeId) {
+        return onboardingRepo.findByEmployeeIdOrderByCompletedAscIdAsc(employeeId);
+    }
+
+    @Transactional
+    public OnboardingTask addOnboardingTask(String actor, Integer employeeId, OnboardingTaskRequest req) {
+        if (!empRepo.existsById(employeeId)) {
+            throw new IllegalArgumentException("Employee not found.");
+        }
+        OnboardingTask t = new OnboardingTask();
+        t.setEmployeeId(employeeId);
+        t.setTitle(req.title().trim());
+        t.setCategory(req.category().trim().toUpperCase(Locale.ROOT));
+        t.setDueDate(req.dueDate());
+        OnboardingTask saved = onboardingRepo.save(t);
+        governance.audit(actor, "ONBOARDING_TASK_ADDED", "EMPLOYEES", "employee:" + employeeId,
+                "SUCCESS", saved.getTitle());
+        return saved;
+    }
+
+    @Transactional
+    public OnboardingTask toggleOnboardingTask(String actor, String role, Integer actorEmpId, Long taskId) {
+        OnboardingTask t = onboardingRepo.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Onboarding task not found."));
+        boolean privileged = "ADMIN".equals(role) || "HR".equals(role);
+        if (!privileged && (actorEmpId == null || !actorEmpId.equals(t.getEmployeeId()))) {
+            throw new SecurityException("Not authorized to update this checklist task.");
+        }
+        boolean next = !t.isCompleted();
+        t.setCompleted(next);
+        t.setCompletedBy(next ? actor : null);
+        t.setCompletedAt(next ? Instant.now() : null);
+        OnboardingTask saved = onboardingRepo.save(t);
+        governance.audit(actor, "ONBOARDING_TASK_TOGGLED", "EMPLOYEES", "task:" + taskId,
+                "SUCCESS", "completed=" + next);
+        return saved;
+    }
+
+    @Transactional
+    public void deleteOnboardingTask(String actor, Long taskId) {
+        onboardingRepo.deleteById(taskId);
+        governance.audit(actor, "ONBOARDING_TASK_DELETED", "EMPLOYEES", "task:" + taskId, "SUCCESS", "");
+    }
+
+    private void seedDefaultOnboarding(Integer employeeId) {
+        List<String[]> defaults = List.of(
+                new String[]{"Submit National ID & Contract copy", "HR"},
+                new String[]{"Provide Bank Account & TIN number", "PAYROLL"},
+                new String[]{"Complete HR Policy & Security briefing", "COMPLIANCE"},
+                new String[]{"Verify workspace & system login credentials", "IT"}
+        );
+        LocalDate due = LocalDate.now().plusDays(14);
+        for (String[] pair : defaults) {
+            OnboardingTask t = new OnboardingTask();
+            t.setEmployeeId(employeeId);
+            t.setTitle(pair[0]);
+            t.setCategory(pair[1]);
+            t.setDueDate(due);
+            onboardingRepo.save(t);
+        }
+    }
+
     private void recordSalaryHistory(Integer empId, BigDecimal prev, BigDecimal next,
                                      LocalDate effectiveDate, String reason, String actor) {
         SalaryHistory sh = new SalaryHistory();
@@ -366,6 +461,8 @@ public class EmployeeAndDeptService {
                 p == null ? "ACTIVE" : p.getEmploymentStatus(),
                 p == null ? "" : p.getEmail(),
                 mgrId,
-                mgrId == null ? "" : names.getOrDefault(mgrId, ""));
+                mgrId == null ? "" : names.getOrDefault(mgrId, ""),
+                p == null ? "" : p.getBankAccount(),
+                p == null ? "" : p.getTinNumber());
     }
 }

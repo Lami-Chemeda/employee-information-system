@@ -43,6 +43,12 @@ public class HrProfile {
     @Column(name = "termination_reason", nullable = false, length = 255)
     private String terminationReason = "";
 
+    @Column(name = "bank_account", nullable = false, length = 64)
+    private String bankAccount = "";
+
+    @Column(name = "tin_number", nullable = false, length = 32)
+    private String tinNumber = "";
+
     public Integer getEmployeeId() { return employeeId; }
     public void setEmployeeId(Integer employeeId) { this.employeeId = employeeId; }
     public String getJobTitle() { return jobTitle; }
@@ -65,4 +71,8 @@ public class HrProfile {
     public void setTerminationDate(LocalDate terminationDate) { this.terminationDate = terminationDate; }
     public String getTerminationReason() { return terminationReason; }
     public void setTerminationReason(String terminationReason) { this.terminationReason = terminationReason; }
+    public String getBankAccount() { return bankAccount; }
+    public void setBankAccount(String bankAccount) { this.bankAccount = bankAccount; }
+    public String getTinNumber() { return tinNumber; }
+    public void setTinNumber(String tinNumber) { this.tinNumber = tinNumber; }
 }

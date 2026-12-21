@@ -22,7 +22,7 @@ export function saveSession(session: AuthSession | null): void {
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const session = getStoredSession();
   const headers = new Headers(options.headers);
-  if (!headers.has('Content-Type') && options.body) {
+  if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (session?.token) {
@@ -58,4 +58,32 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new Error(msg);
   }
   return data as T;
+}
+
+export async function apiUpload(category: 'documents' | 'photos' | 'leave', file: File): Promise<{ url: string; originalName: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  return api<{ url: string; originalName: string }>(`/api/files/upload?category=${category}`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const session = getStoredSession();
+  const headers = new Headers();
+  if (session?.token) {
+    headers.set('Authorization', `Bearer ${session.token}`);
+  }
+  const res = await fetch(path, { headers });
+  if (!res.ok) {
+    throw new Error(`Download failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
