@@ -25,7 +25,7 @@ public class EmailNotificationService {
         return mailSender != null && !mailHost.isBlank();
     }
 
-    public boolean sendResetCode(String recipientEmail, String username, String code) {
+    public boolean sendResetCode(String recipientEmail, String username, String code, int validityMinutes) {
         if (!isEmailConfigured() || recipientEmail == null || !recipientEmail.contains("@")) {
             return false;
         }
@@ -35,8 +35,8 @@ public class EmailNotificationService {
             msg.setTo(recipientEmail.trim());
             msg.setSubject("EIS Password Reset Verification Code");
             msg.setText("Hello " + username + ",\n\n"
-                    + "Your 6-digit password reset verification code is: " + code + "\n"
-                    + "This code expires in 15 minutes.\n\n"
+                    + "Your 8-letter password reset verification code is: " + code + "\n"
+                    + "This code expires in " + validityMinutes + (validityMinutes == 1 ? " minute.\n\n" : " minutes.\n\n")
                     + "If you did not request this reset, contact your HR Administrator immediately.");
             mailSender.send(msg);
             return true;

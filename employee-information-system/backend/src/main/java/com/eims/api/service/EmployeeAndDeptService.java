@@ -138,6 +138,16 @@ public class EmployeeAndDeptService {
         if (id == null) {
             seedDefaultOnboarding(saved.getId());
         }
+        if (req.email() != null && !req.email().isBlank()) {
+            Integer savedId = saved.getId();
+            HrProfile profile = profileRepo.findById(savedId).orElseGet(() -> {
+                HrProfile createdProfile = new HrProfile();
+                createdProfile.setEmployeeId(savedId);
+                return createdProfile;
+            });
+            profile.setEmail(req.email().trim());
+            profileRepo.save(profile);
+        }
         governance.audit(actor, id == null ? "EMPLOYEE_CREATED" : "EMPLOYEE_UPDATED", "EMPLOYEES",
                 "employee:" + saved.getId(), "SUCCESS", saved.fullName());
         return getEmployee(saved.getId());

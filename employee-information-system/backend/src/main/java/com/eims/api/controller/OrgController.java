@@ -7,6 +7,8 @@ import com.eims.api.entity.SalaryHistory;
 import com.eims.api.security.UserPrincipal;
 import com.eims.api.service.DashboardService;
 import com.eims.api.service.EmployeeAndDeptService;
+import com.eims.api.service.FaceBiometricService;
+import com.eims.api.service.AuthService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
 
 @RestController
 @RequestMapping("/api")
@@ -22,10 +25,15 @@ public class OrgController {
 
     private final DashboardService dashboardService;
     private final EmployeeAndDeptService orgService;
+    private final FaceBiometricService faceBiometricService;
+    private final AuthService authService;
 
-    public OrgController(DashboardService dashboardService, EmployeeAndDeptService orgService) {
+    public OrgController(DashboardService dashboardService, EmployeeAndDeptService orgService,
+                         FaceBiometricService faceBiometricService, AuthService authService) {
         this.dashboardService = dashboardService;
         this.orgService = orgService;
+        this.faceBiometricService = faceBiometricService;
+        this.authService = authService;
     }
 
     @GetMapping("/dashboard")
@@ -58,17 +66,37 @@ public class OrgController {
 
     @PostMapping("/employees")
     @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Transactional
     public EmployeeView createEmployee(@AuthenticationPrincipal UserPrincipal principal,
                                        @Valid @RequestBody EmployeeRequest req) {
-        return orgService.saveEmployee(principal.username(), null, req);
+        if (!req.faceConsentGiven() || req.faceDescriptor() == null) {
+            throw new IllegalArgumentException("Employee consent and a live face capture are required to enroll face verification.");
+        }
+        if ("ADMIN".equals(principal.role()) && (req.email() == null || req.email().isBlank()
+                || req.loginUsername() == null || req.loginUsername().isBlank()
+                || req.temporaryPassword() == null || req.temporaryPassword().isBlank())) {
+            throw new IllegalArgumentException("Enter the employee work email, login username, and temporary password.");
+        }
+        EmployeeView created = orgService.saveEmployee(principal.username(), null, req);
+        faceBiometricService.enroll(created.id(), req.faceDescriptor(), principal.username());
+        if ("ADMIN".equals(principal.role())) {
+            authService.createEmployeeLogin(principal.username(), req.loginUsername(), created.id(), req.temporaryPassword());
+        }
+        return created;
     }
 
     @PutMapping("/employees/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Transactional
     public EmployeeView updateEmployee(@AuthenticationPrincipal UserPrincipal principal,
                                        @PathVariable Integer id,
                                        @Valid @RequestBody EmployeeRequest req) {
-        return orgService.saveEmployee(principal.username(), id, req);
+        EmployeeView updated = orgService.saveEmployee(principal.username(), id, req);
+        if (req.faceDescriptor() != null) {
+            if (!req.faceConsentGiven()) throw new IllegalArgumentException("Employee consent is required to update face enrollment.");
+            faceBiometricService.enroll(updated.id(), req.faceDescriptor(), principal.username());
+        }
+        return updated;
     }
 
     @PutMapping("/employees/{id}/profile")
@@ -99,10 +127,12 @@ public class OrgController {
 
     @PostMapping("/employees/{id}/offboard")
     @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Transactional
     public Map<String, String> offboard(@AuthenticationPrincipal UserPrincipal principal,
                                         @PathVariable Integer id,
                                         @Valid @RequestBody OffboardRequest req) {
         orgService.offboardEmployee(principal.username(), principal.employeeId(), id, req);
+        faceBiometricService.delete(id);
         return Map.of("message", "Employee offboarded.");
     }
 

@@ -13,11 +13,13 @@ import com.eims.api.entity.Employee;
 import com.eims.api.entity.HrProfile;
 import com.eims.api.entity.HrUser;
 import com.eims.api.entity.PasswordResetRequest;
+import com.eims.api.entity.SystemSetting;
 import com.eims.api.repository.AccountRequestRepository;
 import com.eims.api.repository.EmployeeRepository;
 import com.eims.api.repository.HrProfileRepository;
 import com.eims.api.repository.HrUserRepository;
 import com.eims.api.repository.PasswordResetRequestRepository;
+import com.eims.api.repository.SystemSettingRepository;
 import com.eims.api.security.JwtService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,40 +41,47 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
     private static final Set<String> VALID_ROLES = Set.of("STAFF", "MANAGER", "HR", "ADMIN");
-    private static final String RESET_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final String RESET_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final int RESET_CODE_LENGTH = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final HrUserRepository userRepo;
     private final AccountRequestRepository requestRepo;
     private final PasswordResetRequestRepository passwordResetRepo;
+    private final SystemSettingRepository settingRepo;
     private final EmployeeRepository employeeRepo;
     private final HrProfileRepository profileRepo;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final GovernanceService governance;
     private final EmailNotificationService emailService;
+    private final FaceBiometricService faceBiometricService;
     private final boolean allowInlineResetCode;
 
     public AuthService(
             HrUserRepository userRepo,
             AccountRequestRepository requestRepo,
             PasswordResetRequestRepository passwordResetRepo,
+            SystemSettingRepository settingRepo,
             EmployeeRepository employeeRepo,
             HrProfileRepository profileRepo,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             GovernanceService governance,
             EmailNotificationService emailService,
+            FaceBiometricService faceBiometricService,
             @Value("${eis.security.allow-inline-reset-code:true}") boolean allowInlineResetCode) {
         this.userRepo = userRepo;
         this.requestRepo = requestRepo;
         this.passwordResetRepo = passwordResetRepo;
+        this.settingRepo = settingRepo;
         this.employeeRepo = employeeRepo;
         this.profileRepo = profileRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.governance = governance;
         this.emailService = emailService;
+        this.faceBiometricService = faceBiometricService;
         this.allowInlineResetCode = allowInlineResetCode;
     }
 
@@ -234,6 +243,9 @@ public class AuthService {
         if (!user.isActive()) {
             throw new IllegalArgumentException("Account is inactive. Contact an administrator.");
         }
+        if (user.getEmployeeId() == null || !faceBiometricService.matches(user.getEmployeeId(), req.faceDescriptor())) {
+            throw new IllegalArgumentException("Face verification failed. Check the camera and try again, or contact HR for help.");
+        }
         String targetEmail = contact.contains("@") ? contact : "";
         if (user.getEmployeeId() != null) {
             Employee emp = employeeRepo.findById(user.getEmployeeId()).orElse(null);
@@ -257,8 +269,9 @@ public class AuthService {
             passwordResetRepo.save(old);
         }
 
-        String otp = String.format("%06d", RANDOM.nextInt(1_000_000));
-        Instant expiresAt = Instant.now().plusSeconds(15L * 60L);
+        String otp = generateResetCode();
+        int validityMinutes = resetCodeValidityMinutes();
+        Instant expiresAt = Instant.now().plusSeconds(validityMinutes * 60L);
 
         PasswordResetRequest entity = new PasswordResetRequest();
         entity.setUsername(username);
@@ -271,9 +284,12 @@ public class AuthService {
         entity.setReviewedAt(Instant.now());
         PasswordResetRequest saved = passwordResetRepo.save(entity);
 
-        boolean emailed = emailService != null && emailService.sendResetCode(targetEmail, username, otp);
+        boolean emailed = emailService != null && emailService.sendResetCode(targetEmail, username, otp, validityMinutes);
+        if (!emailed && !allowInlineResetCode) {
+            throw new IllegalStateException("Could not deliver the reset code to the registered email. Contact HR for assistance.");
+        }
         governance.notifyRole("ADMIN", "INFO", "Password reset code issued",
-                username + " generated a self-service 6-digit password reset code (" + contact + ").",
+                username + " generated a self-service 8-letter password reset code (" + contact + ").",
                 "account-requests");
         governance.audit(username, "PASSWORD_RESET_OTP_ISSUED", "SECURITY", username, "SUCCESS",
                 emailed ? "EMAIL:" + targetEmail : "INLINE_OTP:" + contact);
@@ -283,11 +299,12 @@ public class AuthService {
         out.put("username", saved.getUsername());
         out.put("status", saved.getStatus());
         out.put("expiresAt", expiresAt);
+        out.put("validityMinutes", validityMinutes);
         out.put("deliveryChannel", emailed ? "EMAIL" : "ON_SCREEN");
         if (emailed) {
-            out.put("message", "A 6-digit verification code was sent to your registered email (" + targetEmail + "). Enter it below to set your new password.");
+            out.put("message", "An 8-letter verification code was sent to your registered email (" + targetEmail + "). Enter it below to set your new password.");
         } else {
-            out.put("message", "Verification code generated. Use the 6-digit random code below to set your new password.");
+            out.put("message", "Verification code generated. Use the 8-letter code below to set your new password.");
             if (allowInlineResetCode) {
                 out.put("verificationCode", otp);
             }
@@ -309,8 +326,8 @@ public class AuthService {
         if (!"PENDING".equals(req.getStatus())) {
             throw new IllegalArgumentException("Only PENDING reset requests can be approved.");
         }
-        String rawCode = String.format("%06d", RANDOM.nextInt(1_000_000));
-        Instant expiresAt = Instant.now().plusSeconds(30L * 60L);
+        String rawCode = generateResetCode();
+        Instant expiresAt = Instant.now().plusSeconds(resetCodeValidityMinutes() * 60L);
 
         req.setStatus("APPROVED");
         req.setTokenHash(passwordEncoder.encode(rawCode));
@@ -377,6 +394,27 @@ public class AuthService {
         return userRepo.findAll();
     }
 
+    private int resetCodeValidityMinutes() {
+        return settingRepo.findById("reset_code_validity_minutes")
+                .map(SystemSetting::getSettingValue)
+                .map(value -> {
+                    try {
+                        return Math.max(1, Math.min(1440, Integer.parseInt(value.trim())));
+                    } catch (NumberFormatException ex) {
+                        return 15;
+                    }
+                })
+                .orElse(15);
+    }
+
+    private String generateResetCode() {
+        StringBuilder code = new StringBuilder(RESET_CODE_LENGTH);
+        for (int i = 0; i < RESET_CODE_LENGTH; i++) {
+            code.append(RESET_ALPHABET.charAt(RANDOM.nextInt(RESET_ALPHABET.length())));
+        }
+        return code.toString();
+    }
+
     @Transactional
     public HrUser upsertUser(String adminUsername, UpsertUserRequest req) {
         String username = req.username().trim();
@@ -404,6 +442,18 @@ public class AuthService {
         governance.audit(adminUsername, "ACCOUNT_UPDATED", "SECURITY", username, "SUCCESS",
                 "role=" + role + " active=" + req.active());
         return saved;
+    }
+
+    @Transactional
+    public HrUser createEmployeeLogin(String adminUsername, String username, Integer employeeId, String temporaryPassword) {
+        String normalized = username == null ? "" : username.trim();
+        if (userRepo.existsById(normalized)) {
+            throw new IllegalArgumentException("Login username is already in use. Choose a different username.");
+        }
+        if (userRepo.existsByEmployeeId(employeeId)) {
+            throw new IllegalArgumentException("This employee already has a login account.");
+        }
+        return upsertUser(adminUsername, new UpsertUserRequest(normalized, "STAFF", employeeId, temporaryPassword, true));
     }
 
     private boolean verifyAndUpgradePassword(HrUser user, String rawPassword) {

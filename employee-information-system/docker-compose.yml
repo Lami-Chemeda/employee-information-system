@@ -26,6 +26,7 @@ services:
       EIS_DB_USER: ${EIS_DB_USER:-eis_app}
       EIS_DB_PASSWORD: ${EIS_DB_PASSWORD:-EisPass123!}
       EIS_JWT_SECRET: ${EIS_JWT_SECRET:-change-this-256-bit-production-secret-key-for-eis-v2!}
+      EIS_FACE_ENCRYPTION_KEY: ${EIS_FACE_ENCRYPTION_KEY:-}
       EIS_CORS_ORIGINS: http://localhost,http://localhost:5173
       EIS_UPLOAD_DIR: /data/uploads
     volumes:

@@ -190,7 +190,7 @@ export function AccountRequestsPage({ onUpdated }: { onUpdated: () => void }) {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
           <div>
             <p className="font-bold">One-Time Reset Code for <span className="underline">{issuedCode.username}</span></p>
-            <p className="text-xs text-indigo-700">Share this code with the employee (valid for 30 minutes):</p>
+            <p className="text-xs text-indigo-700">Share this code before {formatDateTime(issuedCode.expiresAt)}.</p>
           </div>
           <span className="rounded-xl bg-white px-4 py-2 font-mono text-lg font-extrabold tracking-widest text-indigo-700 shadow-xs border border-indigo-200">
             {issuedCode.resetCode}
