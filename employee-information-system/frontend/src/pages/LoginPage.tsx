@@ -15,6 +15,7 @@ import { api, saveSession } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { FaceCapture } from '@/components/FaceCapture';
 
 export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => void }) {
   const [username, setUsername] = useState('');
@@ -22,6 +23,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const [regOpen, setRegOpen] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -43,12 +45,14 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
   const [resetForm, setResetForm] = useState({ username: '', resetCode: '', newPassword: '' });
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
   const [generatedOtp, setGeneratedOtp] = useState<string | null>(null);
+  const [resetFaceDescriptor, setResetFaceDescriptor] = useState<number[] | null>(null);
   const [forgotErr, setForgotErr] = useState<string | null>(null);
   const [forgotBusy, setForgotBusy] = useState(false);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
     setLoading(true);
     try {
       const session = await api<AuthSession>('/api/auth/login', {
@@ -98,15 +102,16 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
     setGeneratedOtp(null);
     setForgotBusy(true);
     try {
-      const res = await api<{ message: string; verificationCode?: string }>('/api/auth/forgot-password', {
+      const res = await api<{ message: string; verificationCode?: string; validityMinutes?: number }>('/api/auth/forgot-password', {
         method: 'POST',
-        body: JSON.stringify(forgotForm),
+        body: JSON.stringify({ ...forgotForm, faceDescriptor: resetFaceDescriptor }),
       });
-      setForgotMsg(res.message);
+      setForgotMsg(`${res.message} Code validity: ${res.validityMinutes ?? 15} minutes.`);
       if (res.verificationCode) {
         setGeneratedOtp(res.verificationCode);
       }
       setResetForm((prev) => ({ ...prev, username: forgotForm.username.trim(), resetCode: '' }));
+      setResetFaceDescriptor(null);
       setForgotTab('complete');
     } catch (err) {
       setForgotErr(err instanceof Error ? err.message : 'Request failed');
@@ -129,6 +134,10 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
       setGeneratedOtp(null);
       setUsername(resetForm.username.trim());
       setResetForm({ username: '', resetCode: '', newPassword: '' });
+      setForgotTab('request');
+      setForgotOpen(false);
+      setPassword('');
+      setSuccess('Password reset successful. Sign in with your new password.');
     } catch (err) {
       setForgotErr(err instanceof Error ? err.message : 'Password reset failed');
     } finally {
@@ -205,6 +214,11 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
           </div>
 
           <form onSubmit={handleLogin} className="mt-8 space-y-5">
+            {success && (
+              <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+                {success}
+              </div>
+            )}
             {error && (
               <div
                 role="alert"
@@ -365,7 +379,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
         title="Forgot Password Recovery"
-        subtitle="Verify your username and email/phone to generate a 6-digit random code and set a new password."
+        subtitle="Verify your enrolled face first, then use the one-time email code to set a new password."
         maxWidth="max-w-md"
       >
         <div className="space-y-4">
@@ -375,7 +389,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
               onClick={() => { setForgotTab('request'); setForgotErr(null); }}
               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${forgotTab === 'request' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
             >
-              1. Generate Code
+              1. Verify Face &amp; Generate Code
             </button>
             <button
               type="button"
@@ -391,8 +405,8 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
           {generatedOtp && (
             <div className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Your Random Reset Code</p>
-                <p className="text-xs text-indigo-600">Enter this 6-digit number below (valid 15 min)</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-indigo-700">Your Reset Code</p>
+                <p className="text-xs text-indigo-600">Enter this code before its expiry time shown above.</p>
               </div>
               <span className="rounded-lg bg-white px-3 py-1.5 font-mono text-xl font-extrabold tracking-widest text-indigo-700 border border-indigo-200 shadow-xs">
                 {generatedOtp}
@@ -417,6 +431,10 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
                   onChange={(e) => setForgotForm({ ...forgotForm, contactInfo: e.target.value })}
                 />
               </Field>
+              <FaceCapture
+                captured={Boolean(resetFaceDescriptor?.length)}
+                onCapture={(descriptor) => setResetFaceDescriptor(descriptor.length === 128 ? descriptor : null)}
+              />
               <Field label="Reason (Optional)">
                 <Input
                   placeholder="Forgot password / locked out"
@@ -426,9 +444,9 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
               </Field>
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="secondary" onClick={() => setForgotOpen(false)}>Close</Button>
-                <Button type="submit" disabled={forgotBusy}>
+                <Button type="submit" disabled={forgotBusy || !resetFaceDescriptor?.length}>
                   <KeyRound className="h-4 w-4" />
-                  {forgotBusy ? 'Sending...' : 'Request Reset Code'}
+                  {forgotBusy ? 'Verifying and sending...' : 'Verify Face & Send Code'}
                 </Button>
               </div>
             </form>
@@ -441,13 +459,13 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AuthSession) => 
                   onChange={(e) => setResetForm({ ...resetForm, username: e.target.value })}
                 />
               </Field>
-              <Field label="Verification Code" hint="Enter the 6-digit random code">
+              <Field label="Verification Code" hint="Enter the 8-letter code">
                 <Input
                   required
                   className="font-mono tracking-widest"
-                  placeholder="e.g. 482917"
+                  placeholder="e.g. ABCKLMNP"
                   value={resetForm.resetCode}
-                  onChange={(e) => setResetForm({ ...resetForm, resetCode: e.target.value.trim() })}
+                  onChange={(e) => setResetForm({ ...resetForm, resetCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
                 />
               </Field>
               <Field label="New Password" hint="Minimum 8 characters">

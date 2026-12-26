@@ -117,6 +117,16 @@ public class GovernanceService {
 
     @Transactional
     public SystemSetting saveSetting(String actor, String key, SettingDto dto) {
+        if ("reset_code_validity_minutes".equals(key)) {
+            try {
+                int minutes = Integer.parseInt(dto.settingValue().trim());
+                if (minutes < 1 || minutes > 1440) {
+                    throw new IllegalArgumentException("Reset code validity must be between 1 and 1440 minutes.");
+                }
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Reset code validity must be a whole number of minutes.");
+            }
+        }
         SystemSetting setting = settingRepo.findById(key).orElseGet(() -> {
             SystemSetting s = new SystemSetting();
             s.setSettingKey(key);

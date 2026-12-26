@@ -27,6 +27,7 @@ import { Button } from './ui/Button';
 import { Field, Input } from './ui/Input';
 import { Modal } from './ui/Modal';
 import { api } from '@/lib/api';
+import { EisHelpChat } from './EisHelpChat';
 
 interface NavItem {
   key: NavKey;
@@ -301,6 +302,7 @@ export function Layout({
           </div>
         </form>
       </Modal>
+      <EisHelpChat role={session.role} onNavigate={onSelectNav} />
     </div>
   );
 }

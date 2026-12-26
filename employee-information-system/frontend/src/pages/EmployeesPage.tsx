@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Field, Input, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { FaceCapture } from '@/components/FaceCapture';
 
 export function EmployeesPage({ role }: { role: Role }) {
   const canEdit = role === 'ADMIN' || role === 'HR';
@@ -23,7 +24,7 @@ export function EmployeesPage({ role }: { role: Role }) {
   const [empForm, setEmpForm] = useState({
     employeeCode: '', firstName: '', lastName: '', city: '', address: '', phone: '',
     salary: '0', dateOfBirth: '', age: '25', sex: 'M', contractType: 'FULL_TIME',
-    emergencyContactName: '', emergencyContactPhone: '', photoPath: '',
+    emergencyContactName: '', emergencyContactPhone: '', photoPath: '', email: '', loginUsername: '', temporaryPassword: '',
   });
 
   const [hrModal, setHrModal] = useState<EmployeeView | null>(null);
@@ -32,6 +33,7 @@ export function EmployeesPage({ role }: { role: Role }) {
     employmentStatus: 'ACTIVE', email: '', managerId: '', bankAccount: '', tinNumber: '',
   });
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [faceDescriptor, setFaceDescriptor] = useState<number[] | null>(null);
 
   const [salModal, setSalModal] = useState<EmployeeView | null>(null);
   const [salForm, setSalForm] = useState({
@@ -69,15 +71,17 @@ export function EmployeesPage({ role }: { role: Role }) {
   }, [includeTerminated]);
 
   function openNewEmp() {
+    setFaceDescriptor(null);
     setEmpForm({
       employeeCode: '', firstName: '', lastName: '', city: '', address: '', phone: '',
       salary: '0', dateOfBirth: '', age: '25', sex: 'M', contractType: 'FULL_TIME',
-      emergencyContactName: '', emergencyContactPhone: '', photoPath: '',
+      emergencyContactName: '', emergencyContactPhone: '', photoPath: '', email: '', loginUsername: '', temporaryPassword: '',
     });
     setEmpModal('new');
   }
 
   function openEditEmp(e: EmployeeView) {
+    setFaceDescriptor(null);
     setEmpForm({
       employeeCode: e.employeeCode || '',
       firstName: e.firstName,
@@ -93,6 +97,9 @@ export function EmployeesPage({ role }: { role: Role }) {
       emergencyContactName: e.emergencyContactName || '',
       emergencyContactPhone: e.emergencyContactPhone || '',
       photoPath: e.photoPath || '',
+      email: e.email || '',
+      loginUsername: '',
+      temporaryPassword: '',
     });
     setEmpModal(e);
   }
@@ -139,11 +146,18 @@ export function EmployeesPage({ role }: { role: Role }) {
       salary: Number(empForm.salary),
       age: empForm.age ? Number(empForm.age) : null,
       dateOfBirth: empForm.dateOfBirth || null,
+      email: empForm.email.trim() || null,
+      loginUsername: empForm.loginUsername.trim() || null,
+      temporaryPassword: empForm.temporaryPassword || null,
+      faceDescriptor,
+      faceConsentGiven: faceDescriptor !== null,
     };
     try {
       if (empModal === 'new') {
         await api('/api/employees', { method: 'POST', body: JSON.stringify(payload) });
-        setMsg('Employee created.');
+        setMsg(role === 'ADMIN'
+          ? `Employee and active STAFF login created. Username: ${empForm.loginUsername}. Share the temporary password securely; the employee must change it at first sign-in.`
+          : 'Employee created.');
       } else if (empModal) {
         await api(`/api/employees/${empModal.id}`, { method: 'PUT', body: JSON.stringify(payload) });
         setMsg('Employee updated.');
@@ -372,6 +386,19 @@ export function EmployeesPage({ role }: { role: Role }) {
             <Field label="Emergency Contact Name"><Input value={empForm.emergencyContactName} onChange={(e) => setEmpForm({ ...empForm, emergencyContactName: e.target.value })} /></Field>
             <Field label="Emergency Contact Phone"><Input value={empForm.emergencyContactPhone} onChange={(e) => setEmpForm({ ...empForm, emergencyContactPhone: e.target.value })} /></Field>
           </div>
+          {role === 'ADMIN' && empModal === 'new' && (
+            <div className="space-y-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Employee Login Account</h3>
+                <p className="mt-1 text-xs text-slate-600">This creates an active STAFF login. Share the username and temporary password with the employee; they must change the password at first sign-in.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Work Email"><Input type="email" required value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} /></Field>
+                <Field label="Login Username" hint="3–23 letters, numbers, . _ -"><Input required maxLength={23} pattern="[A-Za-z0-9._-]{3,23}" value={empForm.loginUsername} onChange={(e) => setEmpForm({ ...empForm, loginUsername: e.target.value })} /></Field>
+                <Field label="Temporary Password" hint="Employee must change this at first login"><Input type="password" required minLength={8} maxLength={255} value={empForm.temporaryPassword} onChange={(e) => setEmpForm({ ...empForm, temporaryPassword: e.target.value })} /></Field>
+              </div>
+            </div>
+          )}
           <Field label="Employee Photo" hint="Upload JPG/PNG/WebP portrait or enter path">
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
@@ -399,9 +426,14 @@ export function EmployeesPage({ role }: { role: Role }) {
               <Input className="flex-1 min-w-[200px]" placeholder="/api/files/view/photos/..." value={empForm.photoPath} onChange={(e) => setEmpForm({ ...empForm, photoPath: e.target.value })} />
             </div>
           </Field>
+          <FaceCapture
+            requireConsent
+            captured={Boolean(faceDescriptor?.length)}
+            onCapture={(descriptor) => setFaceDescriptor(descriptor.length === 128 ? descriptor : null)}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setEmpModal(null)}>Cancel</Button>
-            <Button type="submit">Save Employee</Button>
+            <Button type="submit" disabled={empModal === 'new' && !faceDescriptor?.length}>Save Employee</Button>
           </div>
         </form>
       </Modal>

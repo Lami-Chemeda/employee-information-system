@@ -36,7 +36,8 @@ public final class Dtos {
     public record ForgotPasswordRequest(
             @NotBlank @Size(max = 23) String username,
             @NotBlank @Size(max = 254) String contactInfo,
-            @Size(max = 255) String reason
+            @Size(max = 255) String reason,
+            @NotNull @Size(min = 128, max = 128) List<Double> faceDescriptor
     ) {}
     public record CompleteResetPasswordRequest(
             @NotBlank @Size(max = 23) String username,
@@ -61,7 +62,12 @@ public final class Dtos {
             @NotBlank String contractType,
             @Size(max = 100) String emergencyContactName,
             @Size(max = 20) String emergencyContactPhone,
-            @Size(max = 500) String photoPath
+            @Size(max = 500) String photoPath,
+            @Email @Size(max = 254) String email,
+            @Pattern(regexp = "^(?:[A-Za-z0-9._-]{3,23})?$") String loginUsername,
+            @Size(min = 8, max = 255) String temporaryPassword,
+            boolean faceConsentGiven,
+            @Size(min = 128, max = 128) List<Double> faceDescriptor
     ) {}
 
     public record ProfileRequest(

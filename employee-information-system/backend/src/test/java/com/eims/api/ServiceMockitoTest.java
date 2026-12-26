@@ -14,6 +14,7 @@ import com.eims.api.repository.*;
 import com.eims.api.security.JwtService;
 import com.eims.api.service.AuthService;
 import com.eims.api.service.EmailNotificationService;
+import com.eims.api.service.FaceBiometricService;
 import com.eims.api.service.EmployeeAndDeptService;
 import com.eims.api.service.GovernanceService;
 import java.math.BigDecimal;
@@ -38,11 +39,13 @@ class ServiceMockitoTest {
     @Mock private HrUserRepository userRepo;
     @Mock private AccountRequestRepository requestRepo;
     @Mock private PasswordResetRequestRepository passwordResetRepo;
+    @Mock private SystemSettingRepository settingRepo;
     @Mock private EmployeeRepository empRepo;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtService jwtService;
     @Mock private GovernanceService governance;
     @Mock private EmailNotificationService emailService;
+    @Mock private FaceBiometricService faceBiometricService;
 
     @Mock private HrProfileRepository profileRepo;
     @Mock private DepartmentRepository deptRepo;
@@ -60,8 +63,8 @@ class ServiceMockitoTest {
     @BeforeEach
     void initAuth() {
         authService = new AuthService(
-                userRepo, requestRepo, passwordResetRepo, empRepo, profileRepo,
-                passwordEncoder, jwtService, governance, emailService, true);
+                userRepo, requestRepo, passwordResetRepo, settingRepo, empRepo, profileRepo,
+                passwordEncoder, jwtService, governance, emailService, faceBiometricService, true);
     }
 
     @Test
@@ -145,19 +148,20 @@ class ServiceMockitoTest {
         when(userRepo.findById("abebe")).thenReturn(Optional.of(user));
         when(empRepo.findById(3)).thenReturn(Optional.of(emp));
         when(profileRepo.findById(3)).thenReturn(Optional.empty());
+        when(faceBiometricService.matches(eq(3), anyList())).thenReturn(true);
         when(passwordResetRepo.findByUsernameAndStatusIn(eq("abebe"), any())).thenReturn(List.of());
         when(passwordEncoder.encode(anyString())).thenReturn("$2a$codehash");
         when(passwordResetRepo.save(any(PasswordResetRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThrows(IllegalArgumentException.class, () ->
-                authService.requestPasswordReset(new ForgotPasswordRequest("abebe", "wrong@eis.local", "Lost")));
+                authService.requestPasswordReset(new ForgotPasswordRequest("abebe", "wrong@eis.local", "Lost", java.util.Collections.nCopies(128, 0.0))));
 
         var issued = authService.requestPasswordReset(
-                new ForgotPasswordRequest("abebe", "+251911000111", "Forgot"));
+                new ForgotPasswordRequest("abebe", "+251911000111", "Forgot", java.util.Collections.nCopies(128, 0.0)));
         String code = (String) issued.get("verificationCode");
         assertNotNull(code);
-        assertEquals(6, code.length());
-        assertTrue(code.matches("^[0-9]{6}$"));
+        assertEquals(8, code.length());
+        assertTrue(code.matches("^[A-Z]{8}$"));
         assertEquals("APPROVED", issued.get("status"));
 
         PasswordResetRequest savedReq = new PasswordResetRequest();

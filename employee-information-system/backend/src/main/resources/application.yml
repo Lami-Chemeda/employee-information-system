@@ -39,6 +39,8 @@ eis:
     upload-dir: ${EIS_UPLOAD_DIR:uploads}
   security:
     jwt-secret: ${EIS_JWT_SECRET:change-this-256-bit-development-secret-key-for-eis-v2-2026!}
+    face-encryption-key: ${EIS_FACE_ENCRYPTION_KEY:}
+    face-match-threshold: ${EIS_FACE_MATCH_THRESHOLD:0.55}
     jwt-expiration-minutes: 480
     cors-allowed-origins: ${EIS_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
     allow-inline-reset-code: ${EIS_INLINE_RESET_CODE:true}
